@@ -17,7 +17,7 @@ CI runs backend tests, the web build and a smoke test through Kong.
 - SMS: not sent by the platform (sharing opens the user's own app). Email defaults to log mode.
 - No delivery receipts for notifications.
 - Retention: reminders only; no deletion workflow.
-- The notification dispatcher assumes a single API instance.
+- Notification service is split out but still shares the core database (`notifications` table).
 - No MFA for administrators on Auth0 Free.
 - Backups and restore are not set up.
 - Package prices and limits are placeholders.

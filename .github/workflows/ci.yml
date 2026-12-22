@@ -80,7 +80,7 @@ jobs:
       - name: All metrics targets are up
         run: |
           sleep 45
-          curl -sf http://localhost:9090/api/v1/targets | jq -e '.data.activeTargets | length == 7 and all(.health == "up")'
+          curl -sf http://localhost:9090/api/v1/targets | jq -e '.data.activeTargets | length == 8 and all(.health == "up")'
       - name: Surface logs
         if: failure()
         shell: bash

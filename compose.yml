@@ -42,6 +42,17 @@ services:
       DARAJA_CONSUMER_SECRET: ${DARAJA_CONSUMER_SECRET:-}
       DARAJA_SHORTCODE: ${DARAJA_SHORTCODE:-174379}
       DARAJA_PASSKEY: ${DARAJA_PASSKEY:-}
+    depends_on:
+      postgres: {condition: service_healthy}
+      seaweedfs: {condition: service_started}
+    restart: unless-stopped
+
+  notification:
+    build: ./services/notification
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/legacy
+      DB_USER: legacy
+      DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
       NOTIFY_EMAIL: ${NOTIFY_EMAIL:-log}
       MAIL_FROM: ${MAIL_FROM:-no-reply@example.com}
       SMTP_HOST: ${SMTP_HOST:-localhost}
@@ -52,7 +63,7 @@ services:
       SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: ${SMTP_STARTTLS:-true}
     depends_on:
       postgres: {condition: service_healthy}
-      seaweedfs: {condition: service_started}
+      api: {condition: service_started}
     restart: unless-stopped
 
   postgres:

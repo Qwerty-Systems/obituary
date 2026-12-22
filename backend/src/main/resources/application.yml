@@ -14,25 +14,16 @@ spring:
   servlet.multipart:
     max-file-size: 200MB
     max-request-size: 205MB
-  mail:
-    host: ${SMTP_HOST:localhost}
-    port: ${SMTP_PORT:25}
-    username: ${SMTP_USER:}
-    password: ${SMTP_PASSWORD:}
 server:
   forward-headers-strategy: framework
 management:
   endpoints.web.exposure.include: health,prometheus
   endpoint.health.probes.enabled: true
-  health.mail.enabled: false
 app:
   public-url: ${PUBLIC_URL:http://localhost:8000}
   secret: ${APP_SECRET:}
   admin-emails: ${ADMIN_EMAILS:}
   claim-namespace: ${CLAIM_NAMESPACE:https://legacy.qwerty/}
-  notify:
-    email: ${NOTIFY_EMAIL:log}
-    from: ${MAIL_FROM:no-reply@example.com}
   storage:
     type: ${STORAGE_TYPE:local}
     dir: ${STORAGE_DIR:./data}
