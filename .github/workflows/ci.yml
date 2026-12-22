@@ -4,7 +4,7 @@ on:
   pull_request:
 
 jobs:
-  backend:
+  core:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -18,15 +18,15 @@ jobs:
       - uses: actions/setup-java@v5
         with: {distribution: temurin, java-version: "21", cache: maven}
       - name: Build and test
-        working-directory: backend
+        working-directory: services/core
         run: mvn -B -ntp verify 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
         shell: bash
       - name: Test summary
         if: success()
-        working-directory: backend
+        working-directory: services/core
         run: echo "::notice title=Tests::$(grep -E 'Tests run:' build.log | tail -1)"
       - name: Repeat storage tests against SeaweedFS (S3)
-        working-directory: backend
+        working-directory: services/core
         env: {STORAGE_TYPE: s3, S3_ENDPOINT: "http://localhost:8333", S3_ACCESS_KEY: ci, S3_SECRET_KEY: ci}
         shell: bash
         run: |
@@ -36,19 +36,19 @@ jobs:
           mvn -B -ntp test -Dtest='MemorialTest,PublishTest,TributeAndAdminTest' 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
       - name: Surface errors
         if: failure()
-        working-directory: backend
+        working-directory: services/core
         run: |
           msg=$(grep -E "\[ERROR\]|Caused by|Tests run:.*FAIL|AssertionError" build.log | head -c 30000 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error title=Maven::$msg"
 
-  web:
+  frontend:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
-        with: {node-version: "22", cache: npm, cache-dependency-path: web/package-lock.json}
+        with: {node-version: "22", cache: npm, cache-dependency-path: frontend/package-lock.json}
       - run: npm ci && npm run build
-        working-directory: web
+        working-directory: frontend
 
   stack:
     runs-on: ubuntu-latest

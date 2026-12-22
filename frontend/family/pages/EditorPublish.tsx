@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useAction, useApi, useLoad } from '../api'
-import type { Package, Payment } from '../types'
+import { useAction, useApi, useLoad } from '../../shared/api'
+import type { Package, Payment } from '../../shared/types'
 import type { TabProps } from './Editor'
 
 export function PublishTab({ detail, reload }: TabProps) {

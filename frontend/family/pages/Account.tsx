@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useAction, useApi, useLoad } from '../api'
-import type { Me, Payment } from '../types'
+import { useAction, useApi, useLoad } from '../../shared/api'
+import type { Me, Payment } from '../../shared/types'
 
 type Notice = { id: string; subject: string; body: string; status: string; createdAt: string }
 

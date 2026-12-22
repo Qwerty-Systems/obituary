@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 // Three independently built apps: the shell (default), and the family and admin remotes.
-const exposed: Record<string, string> = { family: './src/family/App.tsx', admin: './src/admin/Admin.tsx' }
+const exposed: Record<string, string> = { family: './family/App.tsx', admin: './admin/App.tsx' }
 const shared = Object.fromEntries(['react', 'react-dom', 'react-router-dom', '@auth0/auth0-react'].map((n) => [n, { singleton: true }]))
 const remote = (name: string) => ({ type: 'module', name, entry: `/remotes/${name}/remoteEntry.js` })
 

@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { useAction, useApi, useLoad } from '../api'
-import type { Package } from '../types'
+import { useAction, useApi, useLoad } from '../shared/api'
+import type { Package } from '../shared/types'
 
 type Row = Record<string, string | number | boolean | null> & { id: string }
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { useAction, useApi, useLoad } from '../api'
-import type { Media } from '../types'
+import { useAction, useApi, useLoad } from '../../shared/api'
+import type { Media } from '../../shared/types'
 import type { TabProps } from './Editor'
 
 type Listing = {

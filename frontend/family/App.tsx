@@ -1,8 +1,8 @@
 import { Route, Routes } from 'react-router-dom'
-import Account from '../pages/Account'
-import Dashboard from '../pages/Dashboard'
-import Editor from '../pages/Editor'
-import type { Me } from '../types'
+import Account from './pages/Account'
+import Dashboard from './pages/Dashboard'
+import Editor from './pages/Editor'
+import type { Me } from '../shared/types'
 
 export default function Family({ me, onSaved }: { me: Me; onSaved: () => Promise<unknown> }) {
   return (

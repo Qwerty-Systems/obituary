@@ -1,10 +1,10 @@
 import { useAuth0 } from '@auth0/auth0-react'
 import { lazy, Suspense } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
-import { useAction, useApi, useLoad } from './api'
-import { Privacy, Terms } from './pages/Legal'
+import { useAction, useApi, useLoad } from '../shared/api'
+import { Privacy, Terms } from './Legal'
 import RemoteBoundary from './RemoteBoundary'
-import type { Me } from './types'
+import type { Me } from '../shared/types'
 
 const Family = lazy(() => import('family/App'))
 const Admin = lazy(() => import('admin/App'))

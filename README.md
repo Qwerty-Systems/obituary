@@ -14,14 +14,18 @@ With `PAYMENTS_PROVIDER=mock` every payment succeeds (numbers ending in 000 fail
 
 ## Develop
 
-    cd backend && mvn verify          # needs PostgreSQL (DB_URL, DB_USER, DB_PASSWORD)
-    cd web && npm install && npm run dev
+    cd services/core && mvn verify          # needs PostgreSQL (DB_URL, DB_USER, DB_PASSWORD)
+    cd frontend && npm install && npm run dev
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `backend/` | API and public memorial pages |
-| `web/` | Family and admin app |
-| `deploy/kong/` | Gateway configuration |
+| `services/core/` | API and public memorial pages |
+| `services/notification/` | Sends queued email |
+| `frontend/shell/` | Sign-in and navigation |
+| `frontend/family/` | Family micro-frontend |
+| `frontend/admin/` | Admin micro-frontend |
+| `frontend/shared/` | API client, types, styles |
+| `infra/` | Kong and Prometheus configuration |
 | `docs/` | [Design](docs/DESIGN.md), [Auth0](docs/AUTH0.md), [status and gaps](docs/STATUS.md) |

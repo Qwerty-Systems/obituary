@@ -7,7 +7,7 @@ services:
       KONG_PROXY_ACCESS_LOG: /dev/stdout
       KONG_ADMIN_LISTEN: "off"
       KONG_STATUS_LISTEN: 0.0.0.0:8100
-    volumes: ["./deploy/kong/kong.yml:/kong/kong.yml:ro"]
+    volumes: ["./infra/kong/kong.yml:/kong/kong.yml:ro"]
     ports: ["8000:8000"]
     depends_on:
       api: {condition: service_started}
@@ -15,11 +15,11 @@ services:
     restart: unless-stopped
 
   web:
-    build: ./web
+    build: ./frontend
     restart: unless-stopped
 
   api:
-    build: ./backend
+    build: ./services/core
     environment:
       DB_URL: jdbc:postgresql://postgres:5432/legacy
       DB_USER: legacy
@@ -107,7 +107,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v3.5.0
-    volumes: ["./deploy/prometheus:/etc/prometheus:ro"]
+    volumes: ["./infra/prometheus:/etc/prometheus:ro"]
     ports: ["127.0.0.1:9090:9090"]
     restart: unless-stopped
 

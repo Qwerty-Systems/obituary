@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAction, useApi, useLoad } from '../api'
-import type { Memorial, Template } from '../types'
+import { useAction, useApi, useLoad } from '../../shared/api'
+import type { Memorial, Template } from '../../shared/types'
 
 export default function Dashboard() {
   const memorials = useLoad<Memorial[]>('/memorials')
