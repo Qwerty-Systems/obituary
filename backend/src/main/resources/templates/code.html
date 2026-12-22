@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Private memorial</title></head>
+<body style="font-family:system-ui;max-width:24rem;margin:4rem auto;padding:0 1rem">
+<h1>Private memorial</h1>
+<p>Enter the access code the family gave you.</p>
+<p th:if="${wrong}" role="alert">That code is not right.</p>
+<form method="post" th:action="@{/m/{s}/unlock(s=${slug})}">
+  <input name="code" type="password" required maxlength="64" aria-label="Access code">
+  <button>Open</button>
+</form>
+</body></html>

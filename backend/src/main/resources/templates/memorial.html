@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title th:text="'In memory of ' + ${m.fullName}">Memorial</title>
+  <meta th:if="${m.visibility != 'PUBLIC'}" name="robots" content="noindex">
+  <th:block th:if="${m.visibility != 'RESTRICTED'}">
+    <meta property="og:title" th:content="'In memory of ' + ${m.fullName}">
+    <meta property="og:description" content="Celebrate their life and share a tribute.">
+    <meta property="og:url" th:content="${url}">
+    <meta th:if="${cover}" property="og:image" th:content="${url + '/media/' + cover.id}">
+  </th:block>
+  <style>
+    body{margin:0;background:#faf8f5;color:#222;line-height:1.6;font-family:system-ui,sans-serif}
+    body.serif{font-family:Georgia,'Times New Roman',serif}
+    main{max-width:44rem;margin:0 auto;padding:1rem}
+    header{text-align:center;border-bottom:3px solid var(--accent);padding-bottom:1rem}
+    h1,h2{color:var(--accent);line-height:1.2}
+    .cover{width:12rem;height:12rem;object-fit:cover;border-radius:50%}
+    .minimal .cover{border-radius:.5rem}
+    .text{white-space:pre-line}
+    .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:.5rem}
+    .layout-gallery .gallery{grid-template-columns:repeat(auto-fill,minmax(16rem,1fr))}
+    figure{margin:0}figure img,figure video{width:100%;border-radius:.4rem}
+    article{border-left:3px solid var(--accent);padding-left:.8rem;margin:1rem 0}
+    input,textarea,button{font:inherit;width:100%;box-sizing:border-box;margin:.25rem 0;padding:.5rem}
+    button{background:var(--accent);color:#fff;border:0;border-radius:.3rem;cursor:pointer}
+    .hp{position:absolute;left:-9999px}
+    .small{width:auto;background:none;color:#777;font-size:.8rem;padding:0}
+  </style>
+</head>
+<body th:classappend="${theme.font} + ' layout-' + ${theme.layout}" th:style="'--accent:' + ${theme.accent}">
+<main>
+  <header>
+    <img th:if="${cover}" class="cover" th:src="@{/m/{s}/media/{id}(s=${slug},id=${cover.id})}" th:alt="${m.fullName}">
+    <h1 th:text="${m.fullName}">Name</h1>
+    <p th:text="(${m.bornOn != null ? #temporals.format(m.bornOn,'d MMMM yyyy') : ''}) + ' – ' + (${#temporals.format(m.diedOn,'d MMMM yyyy')})"></p>
+  </header>
+  <section th:each="s : ${sections}">
+    <h2 th:text="${s.title}"></h2>
+    <p class="text" th:text="${s.content}"></p>
+  </section>
+  <section th:if="${!media.isEmpty()}">
+    <h2>Memories</h2>
+    <div class="gallery">
+      <figure th:each="i : ${media}">
+        <img th:if="${i.kind == 'PHOTO'}" loading="lazy" th:src="@{/m/{s}/media/{id}(s=${slug},id=${i.id})}" th:alt="${i.caption}">
+        <video th:if="${i.kind == 'VIDEO'}" controls preload="metadata" th:src="@{/m/{s}/media/{id}(s=${slug},id=${i.id})}"></video>
+        <figcaption th:text="${i.caption}"></figcaption>
+      </figure>
+    </div>
+  </section>
+  <section id="tributes">
+    <h2>Tributes</h2>
+    <p th:if="${sent == 'pending'}" role="status">Thank you. The family will review your tribute.</p>
+    <p th:if="${sent == 'published'}" role="status">Thank you for your tribute.</p>
+    <p th:if="${sent == 'reported'}" role="status">Thank you. The report has been recorded.</p>
+    <article th:each="t : ${tributes}">
+      <p class="text" th:text="${t.message}"></p>
+      <strong th:text="${t.name}"></strong>
+      <form method="post" th:action="@{/m/{s}/tributes/{id}/report(s=${slug},id=${t.id})}"><button class="small">Report</button></form>
+    </article>
+    <form th:if="${m.tributesEnabled}" method="post" th:action="@{/m/{s}/tributes(s=${slug})}">
+      <label>Your name <input name="name" required maxlength="100"></label>
+      <label>Your message <textarea name="message" required maxlength="2000" rows="4"></textarea></label>
+      <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+      <button>Send tribute</button>
+    </form>
+  </section>
+</main>
+</body>
+</html>
