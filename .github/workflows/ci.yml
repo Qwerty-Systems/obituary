@@ -81,9 +81,13 @@ jobs:
         run: |
           sleep 45
           curl -sf http://localhost:9090/api/v1/targets | jq -e '.data.activeTargets | length == 8 and all(.health == "up")'
+      - name: Malware scanner answers
+        run: |
+          for i in $(seq 1 40); do docker compose exec -T clamav clamdscan --ping 1 && exit 0; sleep 6; done
+          exit 1
       - name: Surface logs
         if: failure()
         shell: bash
         run: |
-          msg=$( (docker compose ps -a; docker compose logs --tail 40 api kong seaweedfs) 2>&1 | head -c 30000 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+          msg=$( (docker compose ps -a; docker compose logs --tail 40 api kong seaweedfs clamav notification) 2>&1 | head -c 30000 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
           echo "::error title=Stack::$msg"

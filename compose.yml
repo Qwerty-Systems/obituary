@@ -33,6 +33,7 @@ services:
       AUTH0_ISSUER: https://${AUTH0_DOMAIN}/
       AUTH0_JWKS: https://${AUTH0_DOMAIN}/.well-known/jwks.json
       STORAGE_TYPE: s3
+      APP_CLAMAV_HOST: clamav
       S3_ENDPOINT: http://seaweedfs:8333
       S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
       S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
@@ -64,6 +65,18 @@ services:
     depends_on:
       postgres: {condition: service_healthy}
       api: {condition: service_started}
+    restart: unless-stopped
+
+  clamav:
+    image: clamav/clamav:1.4
+    # Raise clamd's size limits to match the 200 MB upload limit.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        sed -i -E '/^(StreamMaxLength|MaxFileSize|MaxScanSize) /d' /etc/clamav/clamd.conf
+        printf 'StreamMaxLength 210M\nMaxFileSize 210M\nMaxScanSize 210M\n' >> /etc/clamav/clamd.conf
+        exec /init
+    volumes: ["clamdb:/var/lib/clamav"]
     restart: unless-stopped
 
   postgres:
@@ -124,4 +137,5 @@ services:
 
 volumes:
   pgdata:
+  clamdb:
   media:

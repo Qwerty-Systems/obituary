@@ -36,8 +36,10 @@ public class MediaController {
     private final MediaService media;
     private final Storage storage;
     private final Audit audit;
+    private final Scanner scanner;
 
-    public MediaController(JdbcClient db, MemorialAccess access, MediaService media, Storage storage, Audit audit) {
+    public MediaController(JdbcClient db, MemorialAccess access, MediaService media, Storage storage, Audit audit, Scanner scanner) {
+        this.scanner = scanner;
         this.db = db;
         this.access = access;
         this.media = media;
@@ -61,6 +63,7 @@ public class MediaController {
             throws IOException {
         access.editable(user, memorialId);
         byte[] original = file.getBytes();
+        scanner.check(original);
         var prepared = Files.prepare(original);
         String hash = sha256(original);
         // Serialise uploads per memorial so the quota cannot be raced past.

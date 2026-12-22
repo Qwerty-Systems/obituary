@@ -12,7 +12,8 @@ CI runs backend tests, the web build and a smoke test through Kong.
 - No front-end tests and no browser end-to-end tests.
 
 ## Gaps to close before launch
-- Uploads: no malware scan, image resizing or video transcoding.
+- Uploads are scanned by ClamAV and photos are resized. Videos are not transcoded.
+- The media service is not split out yet.
 - No bot challenge on public forms; Kong and the app need TLS and a production host.
 - SMS: not sent by the platform (sharing opens the user's own app). Email defaults to log mode.
 - No delivery receipts for notifications.
