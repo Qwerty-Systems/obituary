@@ -21,6 +21,10 @@ jobs:
         working-directory: backend
         run: mvn -B -ntp verify 2>&1 | tee build.log; exit ${PIPESTATUS[0]}
         shell: bash
+      - name: Test summary
+        if: success()
+        working-directory: backend
+        run: echo "::notice title=Tests::$(grep -E 'Tests run:' build.log | tail -1)"
       - name: Surface errors
         if: failure()
         working-directory: backend
