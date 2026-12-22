@@ -1,0 +1,24 @@
+# Status and gaps (22 Dec 2026)
+
+## Built
+UC01 to UC09 have a first implementation: accounts (Auth0), memorials and templates,
+media, publication, M-Pesa payments, public pages with QR and sharing, tributes and
+moderation, archive and export, administration. Kong and Docker Compose run the stack.
+CI runs backend tests, the web build and a smoke test through Kong.
+
+## Not verified
+- Login against a real Auth0 tenant (CI uses a placeholder domain).
+- M-Pesa against Safaricom (CI uses the mock provider).
+- No front-end tests and no browser end-to-end tests.
+
+## Gaps to close before launch
+- Uploads: no malware scan, image resizing or video transcoding.
+- No bot challenge on public forms; Kong and the app need TLS and a production host.
+- SMS: not sent by the platform (sharing opens the user's own app). Email defaults to log mode.
+- No delivery receipts for notifications.
+- Retention: reminders only; no deletion workflow.
+- The notification dispatcher assumes a single API instance.
+- No MFA for administrators on Auth0 Free.
+- Backups and restore are not set up.
+- Package prices and limits are placeholders.
+- One React app, not micro-frontends (see DESIGN.md).
