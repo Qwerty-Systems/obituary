@@ -1,0 +1,51 @@
+spring:
+  application.name: legacy
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/legacy}
+    username: ${DB_USER:legacy}
+    password: ${DB_PASSWORD:legacy}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${AUTH0_ISSUER:https://example.auth0.com/}
+          jwk-set-uri: ${AUTH0_JWKS:https://example.auth0.com/.well-known/jwks.json}
+          audiences: ${AUTH0_AUDIENCE:https://api.legacy.local}
+  servlet.multipart:
+    max-file-size: 200MB
+    max-request-size: 205MB
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:25}
+    username: ${SMTP_USER:}
+    password: ${SMTP_PASSWORD:}
+server:
+  forward-headers-strategy: framework
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health.probes.enabled: true
+  health.mail.enabled: false
+app:
+  public-url: ${PUBLIC_URL:http://localhost:8000}
+  secret: ${APP_SECRET:}
+  admin-emails: ${ADMIN_EMAILS:}
+  claim-namespace: ${CLAIM_NAMESPACE:https://legacy.qwerty/}
+  notify:
+    email: ${NOTIFY_EMAIL:log}
+    from: ${MAIL_FROM:no-reply@example.com}
+  storage:
+    type: ${STORAGE_TYPE:local}
+    dir: ${STORAGE_DIR:./data}
+    bucket: ${S3_BUCKET:legacy}
+    endpoint: ${S3_ENDPOINT:}
+    region: ${S3_REGION:us-east-1}
+    access-key: ${S3_ACCESS_KEY:}
+    secret-key: ${S3_SECRET_KEY:}
+  payments:
+    provider: ${PAYMENTS_PROVIDER:daraja}
+    daraja:
+      base-url: ${DARAJA_BASE_URL:https://sandbox.safaricom.co.ke}
+      consumer-key: ${DARAJA_CONSUMER_KEY:}
+      consumer-secret: ${DARAJA_CONSUMER_SECRET:}
+      shortcode: ${DARAJA_SHORTCODE:174379}
+      passkey: ${DARAJA_PASSKEY:}
