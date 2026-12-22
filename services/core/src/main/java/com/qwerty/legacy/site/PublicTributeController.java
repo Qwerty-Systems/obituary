@@ -1,7 +1,7 @@
 package com.qwerty.legacy.site;
 
 import com.qwerty.legacy.common.ApiException;
-import com.qwerty.legacy.memorial.Memorial;
+import com.qwerty.legacy.memorial.domain.Memorial;
 import com.qwerty.legacy.notify.Notifier;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.UUID;

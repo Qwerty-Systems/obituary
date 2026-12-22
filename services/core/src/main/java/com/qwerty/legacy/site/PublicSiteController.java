@@ -3,7 +3,8 @@ package com.qwerty.legacy.site;
 import com.qwerty.legacy.common.ApiException;
 import com.qwerty.legacy.common.Secrets;
 import com.qwerty.legacy.media.MediaService;
-import com.qwerty.legacy.memorial.Memorial;
+import com.qwerty.legacy.memorial.application.MemorialAccess;
+import com.qwerty.legacy.memorial.domain.Memorial;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.time.Duration;
@@ -31,12 +32,14 @@ public class PublicSiteController {
     private final MediaService media;
     private final Secrets secrets;
     private final String publicUrl;
+    private final MemorialAccess access;
 
-    public PublicSiteController(JdbcClient db, MediaService media, Secrets secrets,
+    public PublicSiteController(JdbcClient db, MediaService media, Secrets secrets, MemorialAccess access,
             @Value("${app.public-url}") String publicUrl) {
         this.db = db;
         this.media = media;
         this.secrets = secrets;
+        this.access = access;
         this.publicUrl = publicUrl;
     }
 
@@ -109,8 +112,7 @@ public class PublicSiteController {
     }
 
     Memorial live(String slug) {
-        return db.sql("select " + Memorial.COLUMNS + " from memorials where slug=?").param(slug)
-                .query(Memorial.class).optional().filter(Memorial::isLive).orElse(null);
+        return access.findBySlug(slug).filter(Memorial::isLive).orElse(null);
     }
 
     boolean allowed(Memorial m, HttpServletRequest request) {

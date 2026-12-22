@@ -4,7 +4,7 @@ import com.qwerty.legacy.storage.Storage;
 import com.qwerty.legacy.account.User;
 import com.qwerty.legacy.audit.Audit;
 import com.qwerty.legacy.common.ApiException;
-import com.qwerty.legacy.memorial.MemorialAccess;
+import com.qwerty.legacy.memorial.application.MemorialAccess;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
