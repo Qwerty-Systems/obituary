@@ -2,7 +2,7 @@ package com.qwerty.legacy.archive;
 
 import com.qwerty.legacy.account.User;
 import com.qwerty.legacy.audit.Audit;
-import com.qwerty.legacy.media.Storage;
+import com.qwerty.legacy.storage.Storage;
 import com.qwerty.legacy.memorial.Memorial;
 import com.qwerty.legacy.memorial.MemorialAccess;
 import jakarta.servlet.http.HttpServletResponse;

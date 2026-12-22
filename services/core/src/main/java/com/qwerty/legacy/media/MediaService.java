@@ -1,5 +1,6 @@
 package com.qwerty.legacy.media;
 
+import com.qwerty.legacy.storage.Storage;
 import com.qwerty.legacy.common.ApiException;
 import java.util.List;
 import java.util.UUID;

@@ -1,4 +1,4 @@
-package com.qwerty.legacy.media;
+package com.qwerty.legacy.storage;
 
 import org.springframework.core.io.Resource;
 

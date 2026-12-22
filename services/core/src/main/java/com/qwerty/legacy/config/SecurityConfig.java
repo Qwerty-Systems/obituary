@@ -1,4 +1,4 @@
-package com.qwerty.legacy.common;
+package com.qwerty.legacy.config;
 
 import com.qwerty.legacy.account.CurrentUserResolver;
 import java.util.List;

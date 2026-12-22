@@ -4,7 +4,7 @@ import com.qwerty.legacy.account.User;
 import com.qwerty.legacy.audit.Audit;
 import com.qwerty.legacy.common.ApiException;
 import com.qwerty.legacy.common.Secrets;
-import com.qwerty.legacy.media.Storage;
+import com.qwerty.legacy.storage.Storage;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
