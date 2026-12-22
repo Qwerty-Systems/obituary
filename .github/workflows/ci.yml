@@ -75,6 +75,10 @@ jobs:
           check /m/no-such-memorial 404
           check /callbacks/mpesa/wrong 404 -X POST -H 'Content-Type: application/json' -d '{}'
           curl -sI http://localhost:8000/ | grep -qi '^x-request-id' || { echo "::error::Kong plugins are not active"; exit 1; }
+      - name: All metrics targets are up
+        run: |
+          sleep 45
+          curl -sf http://localhost:9090/api/v1/targets | jq -e '.data.activeTargets | length == 7 and all(.health == "up")'
       - name: Surface logs
         if: failure()
         shell: bash

@@ -25,7 +25,7 @@ public class SecurityConfig implements WebMvcConfigurer {
         return http.csrf(c -> c.disable())
                 .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(a -> a
-                        .requestMatchers("/m/**", "/callbacks/**", "/api/public/**", "/actuator/health/**", "/error").permitAll()
+                        .requestMatchers("/m/**", "/callbacks/**", "/api/public/**", "/actuator/health/**", "/actuator/prometheus", "/error").permitAll()
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o.jwt(Customizer.withDefaults()))
                 .build();
