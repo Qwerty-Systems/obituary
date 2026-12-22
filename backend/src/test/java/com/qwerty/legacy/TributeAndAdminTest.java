@@ -12,7 +12,7 @@ import org.hamcrest.Matchers;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
-class TributeAndAdminTest extends PublishTest {
+class TributeAndAdminTest extends Fixtures {
     @Test
     void tributesWaitForTheFamilyAndAreEscaped() throws Exception {
         String owner = newEmail();
