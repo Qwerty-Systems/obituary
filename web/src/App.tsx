@@ -2,13 +2,12 @@ import { useAuth0 } from '@auth0/auth0-react'
 import { lazy, Suspense } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import { useAction, useApi, useLoad } from './api'
-import Account from './pages/Account'
-import Dashboard from './pages/Dashboard'
-import Editor from './pages/Editor'
 import { Privacy, Terms } from './pages/Legal'
+import RemoteBoundary from './RemoteBoundary'
 import type { Me } from './types'
 
-const Admin = lazy(() => import('./admin/Admin'))
+const Family = lazy(() => import('family/App'))
+const Admin = lazy(() => import('admin/App'))
 
 export default function App() {
   const { isAuthenticated, isLoading, loginWithRedirect, logout, error } = useAuth0()
@@ -59,15 +58,10 @@ function SignedIn({ onSignOut }: { onSignOut: () => void }) {
         <button className="ghost" onClick={onSignOut}>Sign out</button>
       </header>
       <main>
-        <Suspense fallback={<p>Loading…</p>}>
-          <Routes>
-            <Route path="/" element={<Dashboard />} />
-            <Route path="/memorials/:id" element={<Editor />} />
-            <Route path="/account" element={<Account me={me.data} onSaved={me.reload} />} />
-            <Route path="/admin" element={<Admin role={me.data.role} />} />
-            <Route path="*" element={<p>Page not found.</p>} />
-          </Routes>
-        </Suspense>
+        <Routes>
+          <Route path="/admin" element={<RemoteBoundary key="admin"><Suspense fallback={<p>Loading…</p>}><Admin role={me.data.role} /></Suspense></RemoteBoundary>} />
+          <Route path="*" element={<RemoteBoundary key="family"><Suspense fallback={<p>Loading…</p>}><Family me={me.data} onSaved={me.reload} /></Suspense></RemoteBoundary>} />
+        </Routes>
       </main>
     </>
   )

@@ -71,6 +71,8 @@ jobs:
           check /api/public/config 200
           check / 200
           check /account 200
+          check /remotes/family/remoteEntry.js 200
+          check /remotes/admin/remoteEntry.js 200
           check /api/me 401
           check /m/no-such-memorial 404
           check /callbacks/mpesa/wrong 404 -X POST -H 'Content-Type: application/json' -d '{}'
