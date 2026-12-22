@@ -1,4 +1,4 @@
-package com.qwerty.legacy.media;
+package com.qwerty.legacy.media.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -9,7 +9,7 @@ import java.net.ServerSocket;
 import java.nio.charset.StandardCharsets;
 import org.junit.jupiter.api.Test;
 
-class ScannerTest {
+class ClamAvScannerTest {
     /** A stand-in for clamd that reads one INSTREAM request and gives the reply. */
     private static void scanWith(String reply) throws Exception {
         try (var server = new ServerSocket(0)) {
@@ -26,7 +26,7 @@ class ScannerTest {
                 }
             });
             thread.start();
-            new Scanner("localhost", server.getLocalPort()).check(new byte[100_000]);
+            new ClamAvScanner("localhost", server.getLocalPort()).check(new byte[100_000]);
         }
     }
 

@@ -1,8 +1,10 @@
-package com.qwerty.legacy.media;
+package com.qwerty.legacy.media.infrastructure;
 
 import com.drew.imaging.ImageMetadataReader;
 import com.drew.metadata.exif.ExifIFD0Directory;
 import com.qwerty.legacy.common.ApiException;
+import com.qwerty.legacy.media.domain.FileProcessor;
+import com.qwerty.legacy.media.domain.PreparedFile;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -15,18 +17,17 @@ import java.util.Iterator;
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
 import javax.imageio.stream.ImageInputStream;
+import org.springframework.stereotype.Component;
 
 /** Checks what a file really is and prepares photos for the web. */
-final class Files {
+@Component
+class ImageFileProcessor implements FileProcessor {
     private static final int MAX_EDGE = 2000;
     private static final long MAX_PIXELS = 50_000_000L;
 
-    record Prepared(String kind, String contentType, String extension, byte[] data) {}
-
-    private Files() {}
-
     /** The client's file name and content type are never trusted. */
-    static Prepared prepare(byte[] d) {
+    @Override
+    public PreparedFile prepare(byte[] d) {
         if (d.length > 12 && (d[0] & 0xff) == 0xff && (d[1] & 0xff) == 0xd8) {
             return photo(d);
         }
@@ -34,16 +35,16 @@ final class Files {
             return photo(d);
         }
         if (d.length > 12 && d[4] == 'f' && d[5] == 't' && d[6] == 'y' && d[7] == 'p') {
-            return new Prepared("VIDEO", "video/mp4", "mp4", d);
+            return new PreparedFile("VIDEO", "video/mp4", "mp4", d);
         }
         if (d.length > 12 && (d[0] & 0xff) == 0x1a && (d[1] & 0xff) == 0x45 && (d[2] & 0xff) == 0xdf) {
-            return new Prepared("VIDEO", "video/webm", "webm", d);
+            return new PreparedFile("VIDEO", "video/webm", "webm", d);
         }
         throw ApiException.badRequest("Upload a JPEG or PNG photo, or an MP4 or WebM video");
     }
 
     /** Re-encoding drops EXIF data, including the GPS position, and caps the size. */
-    private static Prepared photo(byte[] d) {
+    private static PreparedFile photo(byte[] d) {
         try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(d))) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
             if (!readers.hasNext()) {
@@ -86,7 +87,7 @@ final class Files {
             g.dispose();
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             ImageIO.write(out, "jpg", bytes);
-            return new Prepared("PHOTO", "image/jpeg", "jpg", bytes.toByteArray());
+            return new PreparedFile("PHOTO", "image/jpeg", "jpg", bytes.toByteArray());
         } catch (IOException e) {
             throw ApiException.badRequest("That image cannot be read");
         }

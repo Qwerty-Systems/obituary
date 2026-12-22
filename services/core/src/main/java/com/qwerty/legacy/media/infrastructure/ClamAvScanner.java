@@ -1,6 +1,7 @@
-package com.qwerty.legacy.media;
+package com.qwerty.legacy.media.infrastructure;
 
 import com.qwerty.legacy.common.ApiException;
+import com.qwerty.legacy.media.domain.FileScanner;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -12,16 +13,17 @@ import org.springframework.stereotype.Component;
 
 /** Streams an upload to ClamAV. Off when no host is set; otherwise it fails closed. */
 @Component
-class Scanner {
+class ClamAvScanner implements FileScanner {
     private final String host;
     private final int port;
 
-    Scanner(@Value("${app.clamav.host:}") String host, @Value("${app.clamav.port:3310}") int port) {
+    ClamAvScanner(@Value("${app.clamav.host:}") String host, @Value("${app.clamav.port:3310}") int port) {
         this.host = host;
         this.port = port;
     }
 
-    void check(byte[] data) {
+    @Override
+    public void check(byte[] data) {
         if (host.isBlank()) {
             return;
         }

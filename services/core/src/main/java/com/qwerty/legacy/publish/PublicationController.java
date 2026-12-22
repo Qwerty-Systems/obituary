@@ -8,7 +8,8 @@ import com.qwerty.legacy.account.User;
 import com.qwerty.legacy.audit.Audit;
 import com.qwerty.legacy.common.ApiException;
 import com.qwerty.legacy.common.Secrets;
-import com.qwerty.legacy.media.MediaService;
+import com.qwerty.legacy.media.application.MediaService;
+import com.qwerty.legacy.media.domain.Limits;
 import com.qwerty.legacy.memorial.domain.Memorial;
 import com.qwerty.legacy.memorial.application.MemorialAccess;
 import com.qwerty.legacy.notify.Notifier;
@@ -79,7 +80,7 @@ public class PublicationController {
                 from packages where id=?""").param(m.packageId()).query(Plan.class).single();
         int tier = db.sql("select tier from templates where id=?").param(m.templateId()).query(Integer.class).single();
         if (tier > plan.templateTier()
-                || !new MediaService.Limits(plan.maxPhotos(), plan.maxVideos(), plan.storageMb()).covers(media.usage(id))) {
+                || !new Limits(plan.maxPhotos(), plan.maxVideos(), plan.storageMb()).covers(media.usage(id))) {
             throw ApiException.conflict("The memorial no longer fits your package");
         }
         if (m.publishedAt() == null) {

@@ -3,7 +3,8 @@ package com.qwerty.legacy.billing;
 import com.qwerty.legacy.account.User;
 import com.qwerty.legacy.common.ApiException;
 import com.qwerty.legacy.common.Secrets;
-import com.qwerty.legacy.media.MediaService;
+import com.qwerty.legacy.media.application.MediaService;
+import com.qwerty.legacy.media.domain.Limits;
 import com.qwerty.legacy.memorial.domain.Memorial;
 import com.qwerty.legacy.memorial.application.MemorialAccess;
 import jakarta.validation.Valid;
@@ -98,7 +99,7 @@ public class BillingController {
         if (tier > p.templateTier()) {
             throw ApiException.conflict("Your template needs a higher package");
         }
-        if (!new MediaService.Limits(p.maxPhotos(), p.maxVideos(), p.storageMb()).covers(media.usage(m.id()))) {
+        if (!new Limits(p.maxPhotos(), p.maxVideos(), p.storageMb()).covers(media.usage(m.id()))) {
             throw ApiException.conflict("Your photos or videos exceed this package");
         }
     }

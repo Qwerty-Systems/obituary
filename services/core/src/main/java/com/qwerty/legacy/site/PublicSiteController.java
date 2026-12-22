@@ -2,7 +2,9 @@ package com.qwerty.legacy.site;
 
 import com.qwerty.legacy.common.ApiException;
 import com.qwerty.legacy.common.Secrets;
-import com.qwerty.legacy.media.MediaService;
+import com.qwerty.legacy.media.application.MediaService;
+import com.qwerty.legacy.media.api.MediaResponses;
+import com.qwerty.legacy.media.domain.MediaItem;
 import com.qwerty.legacy.memorial.application.MemorialAccess;
 import com.qwerty.legacy.memorial.domain.Memorial;
 import jakarta.servlet.http.HttpServletRequest;
@@ -71,7 +73,7 @@ public class PublicSiteController {
         model.addAttribute("m", m);
         model.addAttribute("theme", theme);
         model.addAttribute("url", publicUrl + "/m/" + slug);
-        model.addAttribute("cover", items.stream().filter(MediaService.Item::cover).findFirst().orElse(null));
+        model.addAttribute("cover", items.stream().filter(MediaItem::cover).findFirst().orElse(null));
         model.addAttribute("media", items);
         model.addAttribute("sections", sections(m.id()));
         model.addAttribute("tributes", db.sql("""
@@ -108,7 +110,7 @@ public class PublicSiteController {
         if (m == null || !allowed(m, theme(m.id()), request)) {
             throw ApiException.notFound("File not found");
         }
-        return media.serve(m.id(), id);
+        return MediaResponses.of(media.open(m.id(), id));
     }
 
     Memorial live(String slug) {
