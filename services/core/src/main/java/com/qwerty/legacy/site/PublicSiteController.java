@@ -9,8 +9,10 @@ import com.qwerty.legacy.memorial.application.MemorialAccess;
 import com.qwerty.legacy.memorial.domain.Memorial;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.UUID;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
@@ -53,7 +55,7 @@ public class PublicSiteController {
 
     @GetMapping
     String view(@PathVariable String slug, @RequestParam(required = false) String sent,
-            HttpServletRequest request, HttpServletResponse response, Model model) {
+            HttpServletRequest request, HttpServletResponse response, HttpSession session, Model model) {
         headers(response);
         Memorial m = live(slug);
         if (m == null) {
@@ -65,6 +67,11 @@ public class PublicSiteController {
         if (!allowed(m, theme, request)) {
             return "code";
         }
+        int challengeA = ThreadLocalRandom.current().nextInt(1, 10);
+        int challengeB = ThreadLocalRandom.current().nextInt(1, 10);
+        session.setAttribute(PublicTributeController.challengeKey(slug), challengeA + challengeB);
+        model.addAttribute("challengeA", challengeA);
+        model.addAttribute("challengeB", challengeB);
         String agent = String.valueOf(request.getHeader("User-Agent")).toLowerCase();
         if (!agent.contains("bot") && !agent.startsWith("whatsapp") && !agent.contains("facebookexternalhit")) {
             db.sql("update memorials set visits=visits+1 where id=?").param(m.id()).update();
@@ -74,6 +81,8 @@ public class PublicSiteController {
         model.addAttribute("theme", theme);
         model.addAttribute("url", publicUrl + "/m/" + slug);
         model.addAttribute("cover", items.stream().filter(MediaItem::cover).findFirst().orElse(null));
+        model.addAttribute("albums", items.stream().collect(java.util.stream.Collectors.groupingBy(
+                MediaItem::album, java.util.LinkedHashMap::new, java.util.stream.Collectors.toList())));
         model.addAttribute("media", items);
         model.addAttribute("sections", sections(m.id()));
         model.addAttribute("tributes", db.sql("""

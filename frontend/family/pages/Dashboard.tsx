@@ -24,11 +24,14 @@ export default function Dashboard() {
     <>
       <h1>Your memorials</h1>
       {memorials.error && <p className="error">{memorials.error}</p>}
+      {!memorials.data && !memorials.error && <p className="muted">Loading your memorials…</p>}
+      {memorials.data?.length === 0 && <p>You have no memorials yet. Start one below and save it as you go.</p>}
       <div className="grid">
         {memorials.data?.map((m) => (
           <Link className="card" key={m.id} to={`/memorials/${m.id}`}>
             <h3>{m.fullName}</h3>
-            <p className="muted">{m.state} · {m.visits} visits</p>
+            <p><span className={`badge ${m.state.toLowerCase()}`}>{m.state.charAt(0) + m.state.slice(1).toLowerCase()}</span></p>
+            <p className="muted">{m.visits === 1 ? '1 visit' : `${m.visits} visits`}</p>
           </Link>
         ))}
       </div>

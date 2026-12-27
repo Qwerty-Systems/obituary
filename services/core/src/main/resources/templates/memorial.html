@@ -43,12 +43,15 @@
   </section>
   <section th:if="${!media.isEmpty()}">
     <h2>Memories</h2>
+    <div th:each="album : ${albums}">
+      <h3 th:if="${!album.key.isEmpty()}" th:text="${album.key}"></h3>
     <div class="gallery">
-      <figure th:each="i : ${media}">
+      <figure th:each="i : ${album.value}">
         <img th:if="${i.kind == 'PHOTO'}" loading="lazy" th:src="@{/m/{s}/media/{id}(s=${slug},id=${i.id})}" th:alt="${i.caption}">
         <video th:if="${i.kind == 'VIDEO'}" controls preload="metadata" th:src="@{/m/{s}/media/{id}(s=${slug},id=${i.id})}"></video>
-        <figcaption th:text="${i.caption}"></figcaption>
+        <figcaption><span th:text="${i.caption}"></span><p th:if="${!i.description.isEmpty()}" th:text="${i.description}"></p></figcaption>
       </figure>
+    </div>
     </div>
   </section>
   <section id="tributes">
@@ -61,9 +64,14 @@
       <strong th:text="${t.name}"></strong>
       <form method="post" th:action="@{/m/{s}/tributes/{id}/report(s=${slug},id=${t.id})}"><button class="small">Report</button></form>
     </article>
+    <p><a th:href="@{https://wa.me/(text=${url})}" rel="noopener" target="_blank">Share this memorial on WhatsApp</a></p>
     <form th:if="${m.tributesEnabled}" method="post" th:action="@{/m/{s}/tributes(s=${slug})}">
       <label>Your name <input name="name" required maxlength="100"></label>
       <label>Your message <textarea name="message" required maxlength="2000" rows="4"></textarea></label>
+      <label>
+        <span th:text="'Security check: ' + ${challengeA} + ' + ' + ${challengeB} + ' = ?'">Security check</span>
+        <input name="challenge" required inputmode="numeric" autocomplete="off">
+      </label>
       <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
       <button>Send tribute</button>
     </form>

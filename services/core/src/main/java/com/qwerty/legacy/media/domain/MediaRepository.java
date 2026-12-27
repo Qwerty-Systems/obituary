@@ -15,6 +15,7 @@ public interface MediaRepository {
     boolean hasHash(UUID memorialId, String sha256);
     void insert(UUID id, UUID memorialId, PreparedFile file, String sha256, String storageKey);
     void clearOtherCovers(UUID memorialId, UUID mediaId);
-    boolean update(UUID memorialId, UUID mediaId, String caption, String album, int position, boolean cover);
+    boolean update(UUID memorialId, UUID mediaId, String caption, String album, int position, boolean cover,
+            String description);
     Optional<String> delete(UUID memorialId, UUID mediaId);
 }

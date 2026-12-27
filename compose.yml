@@ -33,11 +33,18 @@ services:
       AUTH0_ISSUER: https://${AUTH0_DOMAIN}/
       AUTH0_JWKS: https://${AUTH0_DOMAIN}/.well-known/jwks.json
       STORAGE_TYPE: s3
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
       APP_CLAMAV_HOST: clamav
       S3_ENDPOINT: http://seaweedfs:8333
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
+      S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:?set SEAWEEDFS_ACCESS_KEY}
+      S3_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY:?set SEAWEEDFS_SECRET_KEY}
+      S3_BUCKET: ${SEAWEEDFS_BUCKET:-niajiri}
       PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-daraja}
+      MPESA_CUSTOM_STK_URL: ${MPESA_CUSTOM_STK_URL:-https://integrations.probit.co.ke/v1/mpesastkout/stkpost.php}
+      MPESA_CUSTOM_CALLBACK_URL: ${MPESA_CUSTOM_CALLBACK_URL:-}
+      MPESA_BUSINESS_SHORT_CODE: ${MPESA_BUSINESS_SHORT_CODE:-174379}
+      MPESA_REQUESTER_REF_PREFIX: ${MPESA_REQUESTER_REF_PREFIX:-STK-}
+      MPESA_CUSTOM_PROVIDER_TEST_MODE: ${MPESA_CUSTOM_PROVIDER_TEST_MODE:-false}
       DARAJA_BASE_URL: ${DARAJA_BASE_URL:-https://sandbox.safaricom.co.ke}
       DARAJA_CONSUMER_KEY: ${DARAJA_CONSUMER_KEY:-}
       DARAJA_CONSUMER_SECRET: ${DARAJA_CONSUMER_SECRET:-}
@@ -54,6 +61,11 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/legacy
       DB_USER: legacy
       DB_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      SMS_PROVIDER_URL: ${SMS_PROVIDER_URL:-https://api.onfonmedia.co.ke/v1/sms}
+      SMS_PROVIDER_CLIENT_ID: ${SMS_PROVIDER_CLIENT_ID:-}
+      SMS_PROVIDER_API_KEY: ${SMS_PROVIDER_API_KEY:-}
+      SMS_PROVIDER_ACCESS_KEY: ${SMS_PROVIDER_ACCESS_KEY:-}
+      SMS_PROVIDER_SENDER_ID: ${SMS_PROVIDER_SENDER_ID:-}
       NOTIFY_EMAIL: ${NOTIFY_EMAIL:-log}
       MAIL_FROM: ${MAIL_FROM:-no-reply@example.com}
       SMTP_HOST: ${SMTP_HOST:-localhost}
@@ -93,16 +105,36 @@ services:
     restart: unless-stopped
 
   seaweedfs:
-    image: chrislusf/seaweedfs:latest
+    image: chrislusf/seaweedfs:${SEAWEEDFS_VERSION:-4.44}
     environment:
-      S3_ACCESS_KEY: ${S3_ACCESS_KEY:?set S3_ACCESS_KEY}
-      S3_SECRET_KEY: ${S3_SECRET_KEY:?set S3_SECRET_KEY}
+      S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:?set SEAWEEDFS_ACCESS_KEY}
+      S3_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY:?set SEAWEEDFS_SECRET_KEY}
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
         printf '{"identities":[{"name":"app","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
         exec weed server -metricsPort=9324 -dir=/data -s3 -s3.config=/tmp/s3.json -master.volumeSizeLimitMB=1024 -volume.max=50
     volumes: ["media:/data"]
+    restart: unless-stopped
+
+  seaweedfs-admin:
+    image: chrislusf/seaweedfs:${SEAWEEDFS_VERSION:-4.44}
+    environment:
+      SEAWEEDFS_ADMIN_USER: ${SEAWEEDFS_ADMIN_USER:-admin}
+      SEAWEEDFS_ADMIN_PASSWORD: ${SEAWEEDFS_ADMIN_PASSWORD:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        exec weed admin \
+          -port=23646 \
+          -master=seaweedfs:9333 \
+          -adminUser=$$SEAWEEDFS_ADMIN_USER \
+          -adminPassword=$$SEAWEEDFS_ADMIN_PASSWORD \
+          -urlPrefix=/admin \
+          -dataDir=/data
+    volumes: ["seaweedfs-admin:/data"]
+    depends_on:
+      seaweedfs: {condition: service_started}
     restart: unless-stopped
 
   prometheus:
@@ -139,3 +171,4 @@ volumes:
   pgdata:
   clamdb:
   media:
+  seaweedfs-admin:

@@ -22,9 +22,11 @@ public class Dispatcher {
     private final MeterRegistry metrics;
     private final String mode;
     private final String from;
+    private final OnfonSms sms;
 
     public Dispatcher(JdbcClient db, ObjectProvider<JavaMailSender> mail, MeterRegistry metrics,
-            @Value("${app.notify.email}") String mode, @Value("${app.notify.from}") String from) {
+            @Value("${app.notify.email}") String mode, @Value("${app.notify.from}") String from, OnfonSms sms) {
+        this.sms = sms;
         this.db = db;
         this.mail = mail;
         this.metrics = metrics;
@@ -54,6 +56,7 @@ public class Dispatcher {
                 }
                 db.sql("update notifications set status='SENT', attempts=attempts+1 where id=?").param(n.id()).update();
                 metrics.counter("notifications.dispatched", "result", "sent").increment();
+                text(n);
             } catch (RuntimeException e) {
                 log.warn("notification {} failed: {}", n.id(), e.getMessage());
                 db.sql("""
@@ -62,6 +65,28 @@ public class Dispatcher {
                         .param(n.id()).update();
                 metrics.counter("notifications.dispatched", "result", "error").increment();
             }
+        }
+    }
+
+    /** A second channel for important events. A failure here never resends the email. */
+    private void text(Queued n) {
+        if (!sms.configured()) {
+            return;
+        }
+        try {
+            db.sql("""
+                    select u.mobile from notifications n join users u on u.id=n.user_id
+                    where n.id=? and coalesce(u.mobile,'') <> ''
+                    and exists (select 1 from settings where key='sms_enabled' and value='true')
+                    and n.event = any(string_to_array((select value from settings where key='sms_events'), ','))""")
+                    .param(n.id()).query(String.class).optional()
+                    .ifPresent(mobile -> {
+                        sms.send(mobile, n.body());
+                        metrics.counter("notifications.sms", "result", "sent").increment();
+                    });
+        } catch (RuntimeException e) {
+            log.warn("SMS for notification {} failed: {}", n.id(), e.getMessage());
+            metrics.counter("notifications.sms", "result", "error").increment();
         }
     }
 }

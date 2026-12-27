@@ -34,6 +34,12 @@ app:
     secret-key: ${S3_SECRET_KEY:}
   payments:
     provider: ${PAYMENTS_PROVIDER:daraja}
+    custom:
+      stk-url: ${MPESA_CUSTOM_STK_URL:https://integrations.probit.co.ke/v1/mpesastkout/stkpost.php}
+      callback-url: ${MPESA_CUSTOM_CALLBACK_URL:}
+      paybill: ${MPESA_BUSINESS_SHORT_CODE:174379}
+      requester-ref-prefix: ${MPESA_REQUESTER_REF_PREFIX:STK-}
+      test-mode: ${MPESA_CUSTOM_PROVIDER_TEST_MODE:false}
     daraja:
       base-url: ${DARAJA_BASE_URL:https://sandbox.safaricom.co.ke}
       consumer-key: ${DARAJA_CONSUMER_KEY:}

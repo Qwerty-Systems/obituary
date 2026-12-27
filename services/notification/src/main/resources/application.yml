@@ -17,6 +17,12 @@ management:
   endpoints.web.exposure.include: health,prometheus
   health.mail.enabled: false
 app:
+  sms:
+    url: ${SMS_PROVIDER_URL:https://api.onfonmedia.co.ke/v1/sms}
+    client-id: ${SMS_PROVIDER_CLIENT_ID:}
+    api-key: ${SMS_PROVIDER_API_KEY:}
+    access-key: ${SMS_PROVIDER_ACCESS_KEY:}
+    sender-id: ${SMS_PROVIDER_SENDER_ID:}
   notify:
     email: ${NOTIFY_EMAIL:log}
     from: ${MAIL_FROM:no-reply@example.com}

@@ -1,6 +1,22 @@
 import { useState } from 'react'
 import { useAction, useApi, useLoad } from '../shared/api'
 import type { Package } from '../shared/types'
+import Settings from './Settings'
+
+/** fullName -> Full name */
+const label = (key: string) => key.replace(/([A-Z])/g, ' $1').replaceAll('_', ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())
+const show = (key: string, v: Row[string] | undefined) =>
+  key === 'createdAt' && v ? new Date(String(v)).toLocaleString() : String(v ?? '')
+
+/** Saves the rows on screen as a spreadsheet file. */
+function exportCsv(name: string, columns: string[], rows: Record<string, unknown>[]) {
+  // A leading quote stops spreadsheet programs from running a value as a formula.
+  const cell = (v: unknown) => `"${String(v ?? '').replace(/^[=+\-@\t\r]/, "'$&").replaceAll('"', '""')}"`
+  const text = [columns.map(label), ...rows.map((r) => columns.map((c) => r[c]))].map((line) => line.map(cell).join(',')).join('\r\n')
+  const url = URL.createObjectURL(new Blob(['\ufeff' + text], { type: 'text/csv' }))
+  Object.assign(document.createElement('a'), { href: url, download: `${name}.csv` }).click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 type Row = Record<string, string | number | boolean | null> & { id: string }
 
@@ -18,12 +34,14 @@ const sections: Record<string, string[]> = {
 
 export default function Admin({ role }: { role: string }) {
   const allowed = Object.keys(sections).filter((s) => role === 'SYSTEM_ADMIN' || sections[s].includes(role))
+  if (role === 'SYSTEM_ADMIN') allowed.push('Settings')
   const [section, setSection] = useState(allowed[0])
   return (
     <>
       <h1>Administration</h1>
       <div className="tabs">{allowed.map((s) => <button key={s} className={s === section ? '' : 'ghost'} onClick={() => setSection(s)}>{s}</button>)}</div>
       {section === 'Overview' && <Overview />}
+      {section === 'Settings' && <Settings />}
       {section === 'Users' && <Table path="/admin/users" columns={['email', 'fullName', 'role', 'status']} actions={[
         ['Suspend', (r) => [`/admin/users/${r.id}`, 'PUT', { status: 'SUSPENDED' }]],
         ['Activate', (r) => [`/admin/users/${r.id}`, 'PUT', { status: 'ACTIVE' }]],
@@ -50,7 +68,7 @@ function Overview() {
   const { data, error } = useLoad<Record<string, number>>('/admin/stats')
   if (error) return <p className="error">{error}</p>
   return <div className="grid">{Object.entries(data ?? {}).map(([k, v]) => (
-    <div className="card" key={k}><p className="muted">{k.replaceAll('_', ' ')}</p><h2>{v.toLocaleString()}</h2></div>
+    <div className="card" key={k}><p className="muted">{label(k)}</p><h2>{v.toLocaleString()}</h2></div>
   ))}</div>
 }
 
@@ -60,15 +78,21 @@ function Table({ path, columns, actions }: { path: string; columns: string[]; ac
   const { data, error, reload } = useLoad<Row[]>(path)
   const call = useApi()
   const action = useAction()
+  const [query, setQuery] = useState('')
+  const rows = data?.filter((row) => columns.some((c) => show(c, row[c]).toLowerCase().includes(query.toLowerCase())))
   return (
     <div className="card scroll">
+      <label>Search this list<input type="search" value={query} onChange={(e) => setQuery(e.target.value)} /></label>
+      <button className="ghost" disabled={!rows?.length} onClick={() => exportCsv(path.split('/').pop() ?? 'report', columns, rows ?? [])}>Export CSV</button>
+      {!data && !error && <p className="muted">Loading…</p>}
+      {rows?.length === 0 && <p className="muted">Nothing to show.</p>}
       {error && <p className="error">{error}</p>}
       {action.notice}
       <table>
-        <thead><tr>{columns.map((c) => <th key={c}>{c}</th>)}<th /></tr></thead>
-        <tbody>{data?.map((row) => (
+        <thead><tr>{columns.map((c) => <th key={c}>{label(c)}</th>)}<th /></tr></thead>
+        <tbody>{rows?.map((row) => (
           <tr key={row.id}>
-            {columns.map((c) => <td key={c}>{String(row[c] ?? '')}</td>)}
+            {columns.map((c) => <td key={c}>{show(c, row[c])}</td>)}
             <td>{actions.map(([label, build]) => (
               <button key={label} className="ghost" disabled={action.busy} onClick={() => {
                 const request = build(row)
@@ -95,7 +119,7 @@ function PackageForm({ pkg, reload }: { pkg: Package; reload: () => Promise<void
   return (
     <form className="card" onSubmit={(e) => { e.preventDefault(); void action.run(async () => { await call(`/admin/packages/${pkg.id}`, 'POST', form); await reload() }, 'Saved') }}>
       <label>Name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
-      {numbers.map((n) => <label key={n}>{n}<input type="number" min={0} value={form[n]} onChange={(e) => setForm({ ...form, [n]: Number(e.target.value) })} /></label>)}
+      {numbers.map((n) => <label key={n}>{label(n)}<input type="number" min={0} value={form[n]} onChange={(e) => setForm({ ...form, [n]: Number(e.target.value) })} /></label>)}
       <label><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} />On sale</label>
       {action.notice}
       <button disabled={action.busy}>Save</button>

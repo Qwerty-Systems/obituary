@@ -1,0 +1,49 @@
+# Daily backups into ./backups. Use: docker compose -f compose.yml -f compose.backup.yml up -d
+services:
+  backup-db:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: legacy
+      PGDATABASE: legacy
+      PGPASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+    volumes: ["./backups/db:/backups"]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          f=/backups/legacy-$$(date +%Y%m%d-%H%M).dump
+          if pg_dump -Fc -f "$$f.tmp"; then
+            mv "$$f.tmp" "$$f"
+            find /backups -name '*.dump' -mtime +14 -delete
+            echo "database backup written: $$f"
+          else
+            rm -f "$$f.tmp"; echo "DATABASE BACKUP FAILED" >&2; sleep 600; continue
+          fi
+          sleep 86400
+        done
+    depends_on:
+      postgres: {condition: service_healthy}
+    restart: unless-stopped
+
+  backup-media:
+    image: rclone/rclone:1.70
+    environment:
+      RCLONE_CONFIG_MEDIA_TYPE: s3
+      RCLONE_CONFIG_MEDIA_PROVIDER: Other
+      RCLONE_CONFIG_MEDIA_ENDPOINT: http://seaweedfs:8333
+      RCLONE_CONFIG_MEDIA_ACCESS_KEY_ID: ${SEAWEEDFS_ACCESS_KEY:?set SEAWEEDFS_ACCESS_KEY}
+      RCLONE_CONFIG_MEDIA_SECRET_ACCESS_KEY: ${SEAWEEDFS_SECRET_KEY:?set SEAWEEDFS_SECRET_KEY}
+      BUCKET: ${SEAWEEDFS_BUCKET:-niajiri}
+    volumes: ["./backups/media:/backups"]
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        while true; do
+          # "copy" never deletes, so a file removed by mistake stays in the backup.
+          if rclone copy "media:$$BUCKET" /backups; then echo "media backup done"; sleep 86400
+          else echo "MEDIA BACKUP FAILED" >&2; sleep 600; fi
+        done
+    depends_on:
+      seaweedfs: {condition: service_started}
+    restart: unless-stopped

@@ -9,3 +9,5 @@ data/
 .idea/
 .vscode/
 *.pem
+insight/
+backups/

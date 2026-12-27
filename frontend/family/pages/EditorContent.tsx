@@ -30,6 +30,12 @@ export function DetailsTab({ detail, reload }: TabProps) {
           {templates.data?.map((t) => <option key={t.id} value={t.id}>{t.name} ({t.category}, level {t.tier})</option>)}
         </select>
       </label>
+      {templates.data?.filter((t) => t.id === form.templateId).map((t) => (
+        <div key={t.id} className="card preview" style={{ borderTopColor: form.accent || t.accent, fontFamily: t.font }} aria-label="Template preview">
+          <h3 style={{ color: form.accent || t.accent }}>{form.fullName || 'Their name'}</h3>
+          <p>{t.name} design, {t.layout.toLowerCase()} layout</p>
+        </div>
+      ))}
       <label>Accent colour<input type="color" value={form.accent || templates.data?.find((t) => t.id === form.templateId)?.accent || '#5b4b3a'} onChange={set('accent')} /></label>
       <label>Font<select value={form.font} onChange={set('font')}><option value="">Design default</option><option value="serif">Serif</option><option value="sans">Sans</option></select></label>
       <label>Layout<select value={form.layout} onChange={set('layout')}><option value="">Design default</option><option value="classic">Classic</option><option value="gallery">Gallery</option><option value="minimal">Minimal</option></select></label>

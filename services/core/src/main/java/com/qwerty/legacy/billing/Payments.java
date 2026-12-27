@@ -16,11 +16,14 @@ public class Payments {
     private static final Logger log = LoggerFactory.getLogger(Payments.class);
     private final JdbcClient db;
     private final PaymentProvider provider;
+    private final Paystack paystack;
     private final TransactionTemplate tx;
     private final Notifier notifier;
     private final Audit audit;
 
-    public Payments(JdbcClient db, PaymentProvider provider, TransactionTemplate tx, Notifier notifier, Audit audit) {
+    public Payments(JdbcClient db, PaymentProvider provider, TransactionTemplate tx, Notifier notifier, Audit audit,
+            Paystack paystack) {
+        this.paystack = paystack;
         this.db = db;
         this.provider = provider;
         this.tx = tx;
@@ -28,20 +31,22 @@ public class Payments {
         this.audit = audit;
     }
 
-    record Open(UUID id, String providerRef) {}
+    record Open(UUID id, String providerRef, int amountKes) {}
 
     record Settled(UUID memorialId, UUID userId, UUID packageId, int amountKes, String email) {}
 
     /** Ask the provider, then record the outcome. Safe to call repeatedly. */
     void verify(UUID paymentId, String mpesaReceipt) {
-        var open = db.sql("select id, provider_ref from payments where id=? and status='PENDING' and provider_ref is not null")
+        var open = db.sql("select id, provider_ref, amount_kes from payments where id=? and status='PENDING' and provider_ref is not null")
                 .param(paymentId).query(Open.class).optional();
         if (open.isEmpty()) {
             return;
         }
-        var status = provider.query(open.get().providerRef());
+        String ref = open.get().providerRef();
+        boolean online = ref.startsWith(Paystack.PREFIX);
+        var status = online ? paystack.status(ref, open.get().amountKes()) : provider.query(ref);
         if (status != PaymentProvider.Status.PENDING) {
-            settle(paymentId, status == PaymentProvider.Status.SUCCEEDED, mpesaReceipt);
+            settle(paymentId, status == PaymentProvider.Status.SUCCEEDED, online ? ref : mpesaReceipt);
         }
     }
 

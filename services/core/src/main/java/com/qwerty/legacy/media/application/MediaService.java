@@ -102,12 +102,12 @@ public class MediaService {
 
     @Transactional
     public void update(User user, UUID memorialId, UUID mediaId, String caption, String album, int position,
-            boolean cover) {
+            boolean cover, String description) {
         access.editable(user, memorialId);
         if (cover) {
             media.clearOtherCovers(memorialId, mediaId);
         }
-        if (!media.update(memorialId, mediaId, caption, album, position, cover)) {
+        if (!media.update(memorialId, mediaId, caption, album, position, cover, description)) {
             throw ApiException.notFound("File not found");
         }
     }

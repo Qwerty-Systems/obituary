@@ -27,13 +27,13 @@ public class Lifecycle {
             notify(d, "DLP-NOT025", "expired", "Public access has ended",
                     "The memorial for " + d.fullName() + " is no longer public. Your content is kept; you can extend access.");
         }
-        for (Due d : due("m.state='PUBLISHED' and not m.expiry_reminded and m.access_ends_at <= now() + interval '7 days'",
+        for (Due d : due("m.state='PUBLISHED' and not m.expiry_reminded and m.access_ends_at <= now() + make_interval(days => (select value::int from settings where key='expiry_reminder_days'))",
                 "m.access_ends_at")) {
             db.sql("update memorials set expiry_reminded=true where id=?").param(d.id()).update();
             notify(d, "DLP-NOT024", "expiring", "Public access ends soon",
                     "Public access to " + d.fullName() + "'s memorial ends on " + d.at().toLocalDate() + ".");
         }
-        for (Due d : due("m.preservation='ARCHIVED' and not m.archive_reminded and m.archive_ends_at <= now() + interval '30 days'",
+        for (Due d : due("m.preservation='ARCHIVED' and not m.archive_reminded and m.archive_ends_at <= now() + make_interval(days => (select value::int from settings where key='archive_reminder_days'))",
                 "m.archive_ends_at")) {
             db.sql("update memorials set archive_reminded=true where id=?").param(d.id()).update();
             notify(d, "DLP-NOT042", "archive-expiring", "Archive period ending",

@@ -23,7 +23,7 @@ public class MediaController {
     }
 
     record Meta(@NotNull @Size(max = 300) String caption, @NotNull @Size(max = 80) String album,
-            @NotNull Integer position, @NotNull Boolean cover) {}
+            @NotNull Integer position, @NotNull Boolean cover, @Size(max = 2000) String description) {}
 
     @GetMapping
     MediaService.Gallery list(User user, @PathVariable UUID memorialId) {
@@ -43,7 +43,7 @@ public class MediaController {
 
     @PutMapping("/{id}")
     void update(User user, @PathVariable UUID memorialId, @PathVariable UUID id, @Valid @RequestBody Meta meta) {
-        service.update(user, memorialId, id, meta.caption(), meta.album(), meta.position(), meta.cover());
+        service.update(user, memorialId, id, meta.caption(), meta.album(), meta.position(), meta.cover(), meta.description());
     }
 
     @DeleteMapping("/{id}")

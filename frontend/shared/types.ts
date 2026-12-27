@@ -12,4 +12,4 @@ export type Package = {
   storageMb: number; accessDays: number; archiveDays: number; kind: string
 }
 export type Payment = { id: string; memorialId: string; amountKes: number; status: string; receipt: string | null; createdAt: string }
-export type Media = { id: string; kind: string; caption: string; album: string; position: number; cover: boolean }
+export type Media = { id: string; kind: string; caption: string; description: string; album: string; position: number; cover: boolean }

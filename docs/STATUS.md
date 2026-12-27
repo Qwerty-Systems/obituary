@@ -14,7 +14,7 @@ CI runs backend tests, the web build and a smoke test through Kong.
 ## Gaps to close before launch
 - Uploads are scanned by ClamAV and photos are resized. Videos are not transcoded.
 - The media service is not split out yet.
-- No bot challenge on public forms; Kong and the app need TLS and a production host.
+- Public tribute forms use a session-backed arithmetic challenge and honeypot; Kong and the app still need TLS and a production host.
 - SMS: not sent by the platform (sharing opens the user's own app). Email defaults to log mode.
 - No delivery receipts for notifications.
 - Retention: reminders only; no deletion workflow.

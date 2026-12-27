@@ -33,7 +33,10 @@ public class BillingController {
     private final Secrets secrets;
 
     public BillingController(JdbcClient db, MemorialAccess access, MediaService media, Payments payments,
-            PaymentProvider provider, Secrets secrets) {
+            PaymentProvider provider, Secrets secrets, Paystack paystack,
+            @org.springframework.beans.factory.annotation.Value("${app.public-url}") String publicUrl) {
+        this.paystack = paystack;
+        this.publicUrl = publicUrl;
         this.db = db;
         this.access = access;
         this.media = media;
@@ -50,6 +53,62 @@ public class BillingController {
 
     record Payment(UUID id, UUID memorialId, UUID packageId, int amountKes, String status, String receipt,
             OffsetDateTime createdAt) {}
+
+    private final Paystack paystack;
+    private final String publicUrl;
+
+    record Choice(@jakarta.validation.constraints.NotNull UUID packageId) {}
+
+    @GetMapping("/api/payment-options")
+    java.util.Map<String, Boolean> options() {
+        return java.util.Map.of("online", paystack.enabled());
+    }
+
+    /** Bank or card: returns Paystack's checkout page, reusing one that is still open. */
+    @PostMapping("/api/memorials/{memorialId}/checkout")
+    java.util.Map<String, String> checkout(User user, @PathVariable UUID memorialId, @Valid @RequestBody Choice choice) {
+        Memorial m = access.owned(user, memorialId);
+        if (!paystack.enabled()) {
+            throw ApiException.badRequest("Bank and card payments are not available");
+        }
+        Package p = db.sql("""
+                select id, code, name, price_kes, template_tier, max_photos, max_videos, storage_mb, access_days,
+                archive_days, kind from packages where id=? and active and price_kes > 0""").param(choice.packageId())
+                .query(Package.class).optional().orElseThrow(() -> ApiException.badRequest("That package is not available"));
+        check(m, p);
+        var open = db.sql("select checkout_url from payments where memorial_id=? and package_id=? and status='PENDING' and checkout_url is not null")
+                .params(memorialId, p.id()).query(String.class).optional();
+        if (open.isPresent()) {
+            return java.util.Map.of("url", open.get());
+        }
+        UUID id = db.sql("insert into payments(memorial_id, user_id, package_id, amount_kes, phone) values (?,?,?,?,'') returning id")
+                .params(memorialId, user.id(), p.id(), p.priceKes()).query(UUID.class).single();
+        String ref = Paystack.PREFIX + id;
+        try {
+            String url = paystack.initialize(ref, user.email(), p.priceKes(), publicUrl + "/memorials/" + memorialId);
+            db.sql("update payments set provider_ref=?, checkout_url=? where id=?").params(ref, url, id).update();
+            return java.util.Map.of("url", url);
+        } catch (RuntimeException e) {
+            LoggerFactory.getLogger(getClass()).warn("checkout {} could not start: {}", id, e.getMessage());
+            payments.settle(id, false, null);
+            throw new ApiException(HttpStatus.BAD_GATEWAY, "Checkout could not be opened. Try again.");
+        }
+    }
+
+    /** Signed by Paystack, and still confirmed with Paystack before anything is granted. */
+    @PostMapping("/callbacks/paystack")
+    void paystackEvent(@RequestBody byte[] body,
+            @RequestHeader(value = "x-paystack-signature", required = false) String signature) {
+        if (!paystack.signedByPaystack(body, signature)) {
+            throw ApiException.notFound("Not found");
+        }
+        var text = new String(body, java.nio.charset.StandardCharsets.UTF_8);
+        var found = java.util.regex.Pattern.compile("\"reference\"\\s*:\\s*\"(PS-[0-9a-f-]{36})\"").matcher(text);
+        if (found.find()) {
+            db.sql("select id from payments where provider_ref=?").param(found.group(1)).query(UUID.class)
+                    .optional().ifPresent(id -> payments.verify(id, null));
+        }
+    }
 
     private static final String PAYMENT =
             "select id, memorial_id, package_id, amount_kes, status, receipt, created_at from payments ";
@@ -71,6 +130,10 @@ public class BillingController {
         check(m, p);
         String phone = "254" + order.phone().substring(order.phone().length() - 9);
         // A unique index allows only one open request per memorial and package.
+        if (db.sql("select count(*) from payments where memorial_id=? and package_id=? and status='PENDING' and checkout_url is not null")
+                .params(memorialId, p.id()).query(Long.class).single() > 0) {
+            throw ApiException.conflict("A bank or card checkout is still open. Choose \"Pay by bank or card\" to finish it.");
+        }
         UUID id = db.sql("insert into payments(memorial_id, user_id, package_id, amount_kes, phone) values (?,?,?,?,?) returning id")
                 .params(memorialId, user.id(), p.id(), p.priceKes(), phone).query(UUID.class).single();
         if (p.priceKes() == 0) {
@@ -144,5 +207,50 @@ public class BillingController {
             }
         }
         return Map.of("ResultCode", 0, "ResultDesc", "Accepted");
+    }
+
+    @PostMapping({"/callbacks/mpesa/custom/{token}", "/callbacks/mpesa/custom-stk/{token}"})
+    Map<String, Object> customCallback(@PathVariable String token, @RequestBody Map<String, Object> body) {
+        if (!Secrets.same(secrets.sign("mpesa-custom-callback"), token)) {
+            throw ApiException.notFound("Not found");
+        }
+        String reference = first(body, "CheckoutRequestID", "checkoutRequestId", "requesterReferenceId",
+                "requester_reference_id", "MerchantRequestID");
+        if (reference == null) {
+            return Map.of("ResultCode", 0, "ResultDesc", "Accepted");
+        }
+        var id = db.sql("select id from payments where provider_ref=?").param(reference).query(UUID.class).optional();
+        if (id.isEmpty()) {
+            return Map.of("ResultCode", 0, "ResultDesc", "Accepted");
+        }
+        Object code = firstValue(body, "ResultCode", "resultCode", "statusCode");
+        if (code == null) {
+            // No outcome stated: never treat that as money received. The payment stays pending.
+            return Map.of("ResultCode", 0, "ResultDesc", "Accepted");
+        }
+        boolean success = "0".equals(code.toString()) || "000000".equals(code.toString())
+                || "SUCCESS".equalsIgnoreCase(code.toString());
+        String receipt = first(body, "MpesaReceiptNumber", "mpesaReceiptNumber", "TransID");
+        payments.settle(id.get(), success, receipt);
+        return Map.of("ResultCode", 0, "ResultDesc", "Accepted");
+    }
+
+    private static String first(Map<String, Object> body, String... keys) {
+        for (String key : keys) {
+            Object value = firstValue(body, key);
+            if (value != null) {
+                return value.toString();
+            }
+        }
+        return null;
+    }
+
+    private static Object firstValue(Map<String, Object> body, String... keys) {
+        for (String key : keys) {
+            if (body.containsKey(key) && body.get(key) != null) {
+                return body.get(key);
+            }
+        }
+        return null;
     }
 }

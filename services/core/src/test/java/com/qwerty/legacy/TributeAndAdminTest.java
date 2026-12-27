@@ -18,7 +18,8 @@ class TributeAndAdminTest extends Fixtures {
         String owner = newEmail();
         String id = readyMemorial(owner);
         String slug = publish(owner, id);
-        mvc.perform(post("/m/" + slug + "/tributes").param("name", "Ali").param("message", "<b>Rest well</b>"))
+        mvc.perform(post("/m/" + slug + "/tributes").sessionAttr("tribute_challenge:" + slug, 42)
+                        .param("name", "Ali").param("message", "<b>Rest well</b>").param("challenge", "42"))
                 .andExpect(status().is3xxRedirection());
         mvc.perform(get("/m/" + slug)).andExpect(content().string(Matchers.not(Matchers.containsString("Rest well"))));
 

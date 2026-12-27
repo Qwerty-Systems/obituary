@@ -1,0 +1,142 @@
+name: obituary-local
+
+services:
+  kong:
+    image: kong:3.9
+    environment:
+      KONG_DATABASE: "off"
+      KONG_DECLARATIVE_CONFIG: /kong/kong.yml
+      KONG_PROXY_ACCESS_LOG: /dev/stdout
+      KONG_ADMIN_LISTEN: "off"
+      KONG_STATUS_LISTEN: 0.0.0.0:8100
+    volumes: ["./infra/kong/kong.yml:/kong/kong.yml:ro"]
+    ports: ["8000:8000"]
+    depends_on:
+      api: {condition: service_started}
+      web: {condition: service_started}
+    restart: unless-stopped
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+
+  api:
+    build: ./services/core
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/legacy
+      DB_USER: legacy
+      DB_PASSWORD: ${DB_PASSWORD:-legacy}
+      APP_SECRET: ${APP_SECRET:-local-development-secret-local-development-secret}
+      PUBLIC_URL: ${PUBLIC_URL:-http://localhost:8000}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-admin@example.com}
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:-example.auth0.com}
+      AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID:-local}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-https://api.legacy.local}
+      AUTH0_ISSUER: ${AUTH0_ISSUER:-https://${AUTH0_DOMAIN:-example.auth0.com}/}
+      AUTH0_JWKS: ${AUTH0_JWKS:-https://${AUTH0_DOMAIN:-example.auth0.com}/.well-known/jwks.json}
+      STORAGE_TYPE: s3
+      APP_CLAMAV_HOST: clamav
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:-niajiri}
+      S3_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY:-niajiri_dev}
+      S3_BUCKET: ${SEAWEEDFS_BUCKET:-niajiri}
+      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-custom}
+      MPESA_CUSTOM_STK_URL: ${MPESA_CUSTOM_STK_URL:-https://integrations.probit.co.ke/v1/mpesastkout/stkpost.php}
+      MPESA_CUSTOM_CALLBACK_URL: ${MPESA_CUSTOM_CALLBACK_URL:-}
+      MPESA_BUSINESS_SHORT_CODE: ${MPESA_BUSINESS_SHORT_CODE:-174379}
+      MPESA_REQUESTER_REF_PREFIX: ${MPESA_REQUESTER_REF_PREFIX:-STK-}
+      MPESA_CUSTOM_PROVIDER_TEST_MODE: ${MPESA_CUSTOM_PROVIDER_TEST_MODE:-false}
+      MPESA_CUSTOM_PROVIDER_STATUS: ${MPESA_CUSTOM_PROVIDER_STATUS:-PRODUCTION}
+    depends_on:
+      postgres: {condition: service_healthy}
+      seaweedfs: {condition: service_started}
+    restart: unless-stopped
+
+  notification:
+    build: ./services/notification
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/legacy
+      DB_USER: legacy
+      DB_PASSWORD: ${DB_PASSWORD:-legacy}
+      NOTIFY_EMAIL: ${NOTIFY_EMAIL:-log}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@localhost}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: ${SMTP_AUTH:-true}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: ${SMTP_STARTTLS:-true}
+      SMS_PROVIDER_URL: ${SMS_PROVIDER_URL:-https://api.onfonmedia.co.ke/v1/sms}
+      SMS_PROVIDER_CLIENT_ID: ${SMS_PROVIDER_CLIENT_ID:-}
+      SMS_PROVIDER_API_KEY: ${SMS_PROVIDER_API_KEY:-}
+      SMS_PROVIDER_ACCESS_KEY: ${SMS_PROVIDER_ACCESS_KEY:-}
+      SMS_PROVIDER_SENDER_ID: ${SMS_PROVIDER_SENDER_ID:-}
+    depends_on:
+      postgres: {condition: service_healthy}
+      api: {condition: service_started}
+    restart: unless-stopped
+
+  clamav:
+    image: clamav/clamav:1.4
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        sed -i -E '/^(StreamMaxLength|MaxFileSize|MaxScanSize) /d' /etc/clamav/clamd.conf
+        printf 'StreamMaxLength 210M\nMaxFileSize 210M\nMaxScanSize 210M\n' >> /etc/clamav/clamd.conf
+        exec /init
+    volumes: ["clamdb-local:/var/lib/clamav"]
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: legacy
+      POSTGRES_USER: legacy
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-legacy}
+    volumes: ["pgdata-local:/var/lib/postgresql/data"]
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U legacy"]
+      interval: 5s
+      retries: 20
+    restart: unless-stopped
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:${SEAWEEDFS_VERSION:-4.44}
+    environment:
+      S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:-niajiri}
+      S3_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY:-niajiri_dev}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        printf '{"identities":[{"name":"app","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","Write","List"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" > /tmp/s3.json
+        exec weed server -metricsPort=9324 -dir=/data -s3 -s3.config=/tmp/s3.json -master.volumeSizeLimitMB=1024 -volume.max=50
+    volumes: ["media-local:/data"]
+    restart: unless-stopped
+
+  seaweedfs-admin:
+    image: chrislusf/seaweedfs:${SEAWEEDFS_VERSION:-4.44}
+    environment:
+      SEAWEEDFS_ADMIN_USER: ${SEAWEEDFS_ADMIN_USER:-admin}
+      SEAWEEDFS_ADMIN_PASSWORD: ${SEAWEEDFS_ADMIN_PASSWORD:-}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        exec weed admin \
+          -port=23646 \
+          -master=seaweedfs:9333 \
+          -adminUser=$$SEAWEEDFS_ADMIN_USER \
+          -adminPassword=$$SEAWEEDFS_ADMIN_PASSWORD \
+          -urlPrefix=/admin \
+          -dataDir=/data
+    ports: ["23646:23646"]
+    volumes: ["seaweedfs-admin-local:/data"]
+    depends_on:
+      seaweedfs: {condition: service_started}
+    restart: unless-stopped
+
+volumes:
+  pgdata-local:
+  clamdb-local:
+  media-local:
+  seaweedfs-admin-local:

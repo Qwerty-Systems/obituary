@@ -4,6 +4,7 @@ import com.qwerty.legacy.common.ApiException;
 import com.qwerty.legacy.memorial.domain.Memorial;
 import com.qwerty.legacy.notify.Notifier;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -17,6 +18,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 @Controller
 @RequestMapping("/m/{slug}/tributes")
 public class PublicTributeController {
+    static String challengeKey(String slug) {
+        return "tribute_challenge:" + slug;
+    }
+
     private static final int DAILY_LIMIT = 300;
     private final PublicSiteController site;
     private final JdbcClient db;
@@ -30,7 +35,8 @@ public class PublicTributeController {
 
     @PostMapping
     String submit(@PathVariable String slug, @RequestParam String name, @RequestParam String message,
-            @RequestParam(defaultValue = "") String website, HttpServletRequest request) {
+            @RequestParam(defaultValue = "") String website, @RequestParam(defaultValue = "") String challenge,
+            HttpServletRequest request, HttpSession session) {
         Memorial m = visible(slug, request);
         if (!m.tributesEnabled()) {
             throw ApiException.forbidden("The family is not accepting tributes");
@@ -43,6 +49,11 @@ public class PublicTributeController {
         String back = "redirect:/m/" + slug + "?sent=" + (m.tributesModerated() ? "pending" : "published");
         if (!website.isEmpty()) {
             return back;
+        }
+        Object expected = session.getAttribute(challengeKey(slug));
+        session.removeAttribute(challengeKey(slug));
+        if (!(expected instanceof Integer) || !challenge.strip().equals(expected.toString())) {
+            throw ApiException.badRequest("Answer the security question correctly");
         }
         long today = db.sql("select count(*) from tributes where memorial_id=? and created_at > now() - interval '1 day'")
                 .param(m.id()).query(Long.class).single();

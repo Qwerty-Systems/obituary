@@ -23,7 +23,7 @@ class JdbcMediaRepository implements MediaRepository {
     @Override
     public List<MediaItem> list(UUID memorialId) {
         return db.sql("""
-                select id, kind, content_type, size_bytes, caption, album, position, cover from media
+                select id, kind, content_type, size_bytes, caption, album, position, cover, description from media
                 where memorial_id=? order by cover desc, position, created_at""")
                 .param(memorialId).query(MediaItem.class).list();
     }
@@ -83,11 +83,13 @@ class JdbcMediaRepository implements MediaRepository {
     }
 
     @Override
-    public boolean update(UUID memorialId, UUID mediaId, String caption, String album, int position, boolean cover) {
+    public boolean update(UUID memorialId, UUID mediaId, String caption, String album, int position, boolean cover,
+            String description) {
         return db.sql("""
-                update media set caption=?, album=?, position=?, cover = ? and kind='PHOTO'
+                update media set caption=?, album=?, position=?, cover = ? and kind='PHOTO',
+                description=coalesce(?, description)
                 where id=? and memorial_id=?""")
-                .params(caption, album, position, cover, mediaId, memorialId).update() > 0;
+                .params(caption, album, position, cover, description, mediaId, memorialId).update() > 0;
     }
 
     @Override

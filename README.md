@@ -17,6 +17,20 @@ With `PAYMENTS_PROVIDER=mock` every payment succeeds (numbers ending in 000 fail
     cd services/core && mvn verify          # needs PostgreSQL (DB_URL, DB_USER, DB_PASSWORD)
     cd frontend && npm install && npm run dev
 
+### Fully local Docker development
+
+The local stack uses the configured custom M-Pesa integration and no external Auth0 tenant:
+
+    docker compose -f compose.local.yml up -d --build
+    powershell -ExecutionPolicy Bypass -File scripts/local-e2e.ps1
+
+Open http://localhost:8000. Authenticated browser flows require an Auth0 tenant; local
+API/backend flows are covered by the Dockerized Maven test suite.
+
+The supplied SeaweedFS and M-Pesa values can be stored in ignored `.env`; Compose reads it automatically.
+The local Compose stack uses SeaweedFS 4.44 and custom M-Pesa; do not use the Niajiri
+callback URL for obituary payments because callbacks must target the obituary deployment.
+
 ## Layout
 
 | Path | What |
@@ -29,3 +43,4 @@ With `PAYMENTS_PROVIDER=mock` every payment succeeds (numbers ending in 000 fail
 | `frontend/shared/` | API client, types, styles |
 | `infra/` | Kong and Prometheus configuration |
 | `docs/` | [Design](docs/DESIGN.md), [Auth0](docs/AUTH0.md), [status and gaps](docs/STATUS.md) |
+| `insight/` | Source URS/system-design PDFs used for implementation planning |

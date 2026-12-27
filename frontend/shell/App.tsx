@@ -2,6 +2,7 @@ import { useAuth0 } from '@auth0/auth0-react'
 import { lazy, Suspense } from 'react'
 import { Link, Route, Routes } from 'react-router-dom'
 import { useAction, useApi, useLoad } from '../shared/api'
+import Landing from './Landing'
 import { Privacy, Terms } from './Legal'
 import RemoteBoundary from './RemoteBoundary'
 import type { Me } from '../shared/types'
@@ -18,14 +19,8 @@ export default function App() {
       <Route path="*" element={
         isLoading ? <main><p>Loading…</p></main>
           : isAuthenticated ? <SignedIn onSignOut={() => logout({ logoutParams: { returnTo: window.location.origin } })} />
-            : <main>
-              <h1>Digital Legacy</h1>
-              <p>Create a memorial page, share it with one link or QR code, and keep their story safe.</p>
-              {error && <p className="error">{error.message}</p>}
-              <button onClick={() => loginWithRedirect()}>Sign in</button>
-              <button className="ghost" onClick={() => loginWithRedirect({ authorizationParams: { screen_hint: 'signup' } })}>Create account</button>
-              <p className="muted"><Link to="/terms">Terms</Link> · <Link to="/privacy">Privacy</Link></p>
-            </main>
+            : <Landing error={error?.message} onSignIn={() => loginWithRedirect()}
+              onSignUp={() => loginWithRedirect({ authorizationParams: { screen_hint: 'signup' } })} />
       } />
     </Routes>
   )
