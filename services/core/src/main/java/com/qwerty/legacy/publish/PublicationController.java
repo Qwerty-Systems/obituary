@@ -102,7 +102,9 @@ public class PublicationController {
         Memorial published = access.find(id);
         audit.log(user.id(), "PUBLISH", "MEMORIAL", id, null);
         notifier.send(user.id(), user.email(), "DLP-NOT019", "published:" + id + ":" + published.updatedAt(),
-                "Memorial published", "The memorial for " + published.fullName() + " is live: " + url(published));
+                Map.of("name", published.fullName(), "url", url(published)));
+        notifier.send(user.id(), user.email(), "DLP-NOT020", "published-url:" + id + ":" + published.updatedAt(),
+                Map.of("name", published.fullName(), "url", url(published)));
         return published;
     }
 
@@ -168,9 +170,11 @@ public class PublicationController {
             }
             for (String to : share.recipients()) {
                 notifier.send(null, to, "DLP-NOT026", "share:" + UUID.randomUUID(),
-                        "In memory of " + m.fullName(), message + "\n\n" + link);
+                        Map.of("name", m.fullName(), "message", message, "url", link));
                 record(id, "EMAIL", to, "SUBMITTED");
             }
+            notifier.send(user.id(), user.email(), "DLP-NOT027",
+                    "share-complete:" + id + ":" + UUID.randomUUID(), Map.of());
         } else {
             // Other channels open in the user's own app; delivery is not observable.
             record(id, share.channel(), null, "INITIATED");

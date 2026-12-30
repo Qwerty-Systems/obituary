@@ -1,0 +1,464 @@
+# Traefik dynamic configuration (file provider).
+#
+# ROUTING NOTE: domain routing is declared HERE (file provider) rather than as
+# swarm labels — the file provider is deterministic across Docker Engine
+# versions, and services are addressed by swarm VIP (service DNS name + port),
+# which is stable across restarts and load-balanced by swarm's IPVS.
+#
+# Traefik middlewares/entrypoints referenced here are defined in the static
+# config (docker-stack.yml); the dashboard router requires TRAEFIK_DASHBOARD_USER.
+http:
+  routers:
+    # ── Traefik dashboard ─────────────────────────────────────────────────────
+    # The dashboard SPA fetches /api/* at the ROOT path, so it must live on its
+    # own subdomain (sub-path routing breaks — API calls fall through to the
+    # admin SPA and the UI spins forever). DNS: traefik.probit.co.ke → server.
+    dashboard:
+      rule: "Host(`traefik.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: api@internal
+      middlewares: [dashboard-auth]
+      tls:
+        certResolver: le
+
+    # ── Sentry tunnel (same-origin, bypasses ad blockers) ────────────────────
+    sentry:
+      rule: "Host(`niajiriadmin.probit.co.ke`) && PathPrefix(`/sentry`)"
+      entrypoints: [websecure]
+      service: sentry-ingest
+      tls:
+        certResolver: le
+
+    # ── Authentik (IdP/SSO) — iam.probit.co.ke ────────────────────────────
+    # Host-only router; the outpost-path router below (higher priority) serves
+    # the Ak signing/callback endpoints, and the forward-auth middleware
+    # references the same embedded outpost on :9000.
+    authentik:
+      rule: "Host(`iam.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: authentik-server
+      middlewares: [security-headers]
+      tls:
+        certResolver: le
+    authentik-outpost:
+      rule: "Host(`iam.probit.co.ke`) && PathPrefix(`/outpost.goauthentik.io/`)"
+      entrypoints: [websecure]
+      service: authentik-server
+      priority: 15
+      tls:
+        certResolver: le
+
+    # ── REST API (Kong) — niajiriapi.probit.co.ke ─────────────────────────────
+    api:
+      rule: "Host(`niajiriapi.probit.co.ke`) && PathPrefix(`/api/v1`)"
+      entrypoints: [websecure]
+      service: kong
+      middlewares: [security-headers, rl-api]
+      tls:
+        certResolver: le
+    api-auth:
+      rule: "Host(`niajiriapi.probit.co.ke`) && PathPrefix(`/api/v1/auth`)"
+      entrypoints: [websecure]
+      service: kong
+      middlewares: [security-headers, rl-auth]
+      tls:
+        certResolver: le
+    # Friendly root: redirect / to the admin dashboard instead of Kong's 404
+    api-root:
+      rule: "Host(`niajiriapi.probit.co.ke`) && Path(`/`)"
+      entrypoints: [websecure]
+      service: noop@internal
+      middlewares: [api-root-redirect]
+      priority: 1
+      tls:
+        certResolver: le
+
+    # Digital Legacy app stack (separate from shared Probit infrastructure).
+    obituary:
+      rule: "Host(`obituary.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: obituary-kong
+      middlewares: [security-headers, retry-upstream]
+      tls:
+        certResolver: le
+
+    # ── Admin dashboard — niajiriadmin.probit.co.ke ───────────────────────────
+    admin-web:
+      rule: "Host(`niajiriadmin.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: admin-web
+      middlewares: [security-headers, retry-upstream]
+      tls:
+        certResolver: le
+    admin-api:
+      rule: "Host(`niajiriadmin.probit.co.ke`) && PathPrefix(`/api`)"
+      entrypoints: [websecure]
+      service: kong
+      middlewares: [security-headers, rl-api]
+      tls:
+        certResolver: le
+    admin-api-auth:
+      rule: "Host(`niajiriadmin.probit.co.ke`) && PathPrefix(`/api/v1/auth`)"
+      entrypoints: [websecure]
+      service: kong
+      middlewares: [security-headers, rl-auth]
+      tls:
+        certResolver: le
+
+    # ── Client portal — niajiriportal.probit.co.ke ────────────────────────────
+    client-web:
+      rule: "Host(`niajiriportal.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: client-web
+      middlewares: [security-headers, retry-upstream]
+      tls:
+        certResolver: le
+
+    # ── Monitoring / admin tools ──────────────────────────────────────────────
+    grafana:
+      rule: "Host(`grafana.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: grafana
+      middlewares: [security-headers, retry-upstream]
+      tls:
+        certResolver: le
+    prometheus:
+      rule: "Host(`prometheus.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: prometheus
+      middlewares: [security-headers, ops-auth]
+      tls:
+        certResolver: le
+    konga:
+      rule: "Host(`konga.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: konga
+      # Konga has its own DB-backed log-in — skip the edge basicAuth so its
+      # login page is reachable.
+      middlewares: [security-headers]
+      tls:
+        certResolver: le
+    # ── RabbitMQ management UI — rabbitmq.probit.co.ke ───────────────────────
+    # Broker internals (queues, connections, users, shovel/policies).
+    # REQUIRES a `rabbitmq.probit.co.ke` A record → without it the ACME
+    # HTTP-01 challenge cannot be answered and the router never matches
+    # (IP access on :15672 keeps working meanwhile).
+    # The management UI ships its own login (RABBITMQ_USER/PASSWORD from .env)
+    # and authenticates against the broker's own user database — no edge
+    # basicAuth, it would only double-prompt (same reasoning as Konga below).
+    # Credentials live in `.env` and are documented in docs/default-passwords.md.
+    rabbitmq:
+      rule: "Host(`rabbitmq.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: rabbitmq
+      middlewares: [security-headers]
+      tls:
+        certResolver: le
+
+    # Portainer — Swarm management + GitOps stack manager
+    portainer:
+      rule: "Host(`portainer.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: portainer
+      # Portainer ships its own user database + login (and admin-API tokens
+      # used by the CD workflow) — no edge basicAuth, it would only double-prompt.
+      middlewares: [security-headers]
+      tls:
+        certResolver: le
+    # ── SeaweedFS — seaweed.probit.co.ke is the PRIMARY host ─────────────────
+    #   /            → master web UI (9333): cluster, volumes, topology
+    #   /s3          → S3 API (8333), prefix stripped — used for public file URLs
+    #                  (e.g. /s3/<bucket>/<key>); AWS-SDK traffic stays on the
+    #                  internal network (http://seaweedfs:8333) since a path
+    #                  prefix breaks SigV4 request signing
+    #   /filer       → filer web UI (8888): browse stored files
+    seaweed-s3:
+      rule: "Host(`seaweed.probit.co.ke`) && PathPrefix(`/s3`)"
+      entrypoints: [websecure]
+      service: seaweedfs-s3
+      middlewares: [seaweed-s3-strip]
+      tls:
+        certResolver: le
+    seaweed-filer:
+      rule: "Host(`seaweed.probit.co.ke`) && PathPrefix(`/filer`)"
+      entrypoints: [websecure]
+      service: seaweedfs-filer
+      # The filer HTTP API is NOT read-only: it accepts PUT/POST/DELETE and
+      # serves every stored file (including private KYC documents). It must
+      # never be reachable without operator authentication.
+      middlewares: [security-headers, ops-auth, seaweed-filer-strip]
+      tls:
+        certResolver: le
+    # Master UI — Host-only rule acts as the catch-all for the whole host
+    # (lower priority than the PathPrefix routers above by rule specificity)
+    seaweed:
+      rule: "Host(`seaweed.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: seaweedfs-admin
+      # SeaweedFS master/admin UIs have no auth of their own and expose
+      # cluster operations, so they sit behind the operator gate. Only /s3
+      # (anonymous reads limited to public prefixes) is open.
+      middlewares: [security-headers, ops-auth]
+      tls:
+        certResolver: le
+    # LEGACY aliases — earlier deployments stored file URLs as
+    # https://s3.seaweed.probit.co.ke/<bucket>/<key>; keep them resolvable
+    seaweed-s3-legacy:
+      rule: "Host(`s3.seaweed.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: seaweedfs-s3
+      tls:
+        certResolver: le
+    # SeaweedFS Admin UI (weed admin) — modern cluster management;
+    # the app serves itself under /admin via -urlPrefix (no stripPrefix)
+    seaweed-admin-ui:
+      rule: "Host(`seaweed.probit.co.ke`) && PathPrefix(`/admin`)"
+      entrypoints: [websecure]
+      service: seaweedfs-admin-ui
+      middlewares: [security-headers, ops-auth]
+      tls:
+        certResolver: le
+    seaweed-filer-legacy:
+      rule: "Host(`filer.seaweed.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: seaweedfs-filer
+      middlewares: [security-headers, ops-auth]
+      tls:
+        certResolver: le
+
+    # ── Filestash — full file-management UI for SeaweedFS ────────────────────
+    # Browse/upload/download/rename/delete/share over the S3 API.
+    # Filestash has no built-in user login, so this is the one storage UI
+    # intentionally gated by the dashboard basicAuth (dashboard-auth) —
+    # unlike Portainer/Konga/SeaweedFS/registry-ui, which own their log-ins.
+    # DNS: files.probit.co.ke → server IP
+    filestash:
+      rule: "Host(`files.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: filestash
+      middlewares: [security-headers, dashboard-auth]
+      tls:
+        certResolver: le
+
+    # ── Docker registry ───────────────────────────────────────────────────────
+    registry-ui:
+      rule: "Host(`docregistry.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: registry-ui
+      # docker-registry-ui is already behind the registry's own basicAuth
+      # (REGISTRY_USER / REGISTRY_PASSWORD) — no extra edge prompt.
+      middlewares: [security-headers]
+      tls:
+        certResolver: le
+    registry-api:
+      rule: "Host(`niajiriregistryapi.probit.co.ke`)"
+      entrypoints: [websecure]
+      service: docker-registry
+      tls:
+        certResolver: le
+    registry-api-legacy:
+      rule: "HostRegexp(`{host:.+}`)"
+      entrypoints: [registrylegacy]
+      service: docker-registry
+      tls:
+        certResolver: le
+
+    # ── Legacy path redirects (old bookmarks) ─────────────────────────────────
+    legacy-grafana:
+      rule: "Host(`niajiriapi.probit.co.ke`) && PathPrefix(`/grafana`)"
+      entrypoints: [websecure]
+      service: noop@internal
+      middlewares: [legacy-grafana]
+      tls:
+        certResolver: le
+    legacy-prometheus:
+      rule: "Host(`niajiriapi.probit.co.ke`) && PathPrefix(`/prometheus`)"
+      entrypoints: [websecure]
+      service: noop@internal
+      middlewares: [legacy-prometheus]
+      tls:
+        certResolver: le
+    legacy-konga:
+      rule: "Host(`niajiriadmin.probit.co.ke`) && PathPrefix(`/konga`)"
+      entrypoints: [websecure]
+      service: noop@internal
+      middlewares: [legacy-konga]
+      tls:
+        certResolver: le
+
+  middlewares:
+    security-headers:
+      headers:
+        # X-Frame-Options: SAMEORIGIN (Traefik field is customFrameOptionsValue;
+        # a `frameOptions` field does not exist and aborts the whole config)
+        customFrameOptionsValue: SAMEORIGIN
+        referrerPolicy: strict-origin-when-cross-origin
+        permissionsPolicy: "camera=(), microphone=(), geolocation=()"
+        contentTypeNosniff: true
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        stsPreload: false
+
+    rl-api:
+      rateLimit:
+        average: 30
+        burst: 60
+    rl-auth:
+      rateLimit:
+        average: 5
+        burst: 10
+
+    # Retry idempotent GET/HEAD once more through transient upstream 502/503/504
+    # (SPA frontends only — POSTs are never retried to avoid double-writes).
+    # NOTE: Traefik's retry middleware supports ONLY `attempts` and
+    # `maxIdleConnsPerHost` — `methods`/`statuses` are not valid fields and a
+    # single unknown field aborts the WHOLE dynamic config (every router 404s,
+    # outage 2026-09-16). The retry therefore applies to all methods; Traefik
+    # only retries when the upstream fails BEFORE response headers are written.
+    retry-upstream:
+      retry:
+        attempts: 2
+
+    legacy-grafana:
+      redirectRegex:
+        permanent: true
+        regex: "^https://niajiriapi\\.probit\\.co\\.ke/grafana/(.*)"
+        replacement: "https://grafana.probit.co.ke/${1}"
+    legacy-prometheus:
+      redirectRegex:
+        permanent: true
+        regex: "^https://niajiriapi\\.probit\\.co\\.ke/prometheus/(.*)"
+        replacement: "https://prometheus.probit.co.ke/${1}"
+    legacy-konga:
+      redirectRegex:
+        permanent: true
+        regex: "^https://niajiriadmin\\.probit\\.co\\.ke/konga/(.*)"
+        replacement: "https://konga.probit.co.ke/${1}"
+
+    dashboard-auth:
+      basicAuth:
+        users:
+          - '{{ env "TRAEFIK_DASHBOARD_USER" }}'
+    # Ops-tool edge auth (basicAuth) — protects the ops UIs with no login of
+    # their own: Prometheus and the SeaweedFS master / admin / filer UIs (the
+    # filer API can read and delete every stored file, including KYC ID
+    # documents). Credentials come from TRAEFIK_OPS_USER (env) — set with
+    # `make traefik-pass` or manually as "user:apr1-hash".
+    # (Konga, Portainer and docker-registry-ui ship their own log-ins;
+    # SeaweedFS /s3 relies on S3 signatures + public-prefix-only anonymous reads.)
+    ops-auth:
+      basicAuth:
+        users:
+          - '{{ env "TRAEFIK_OPS_USER" }}'
+    # Authentik forward-auth — checks the session against the embedded outpost.
+    # Replaces basicAuth on the ops tools once Authentik is running.
+    authentik-forward-auth:
+      forwardAuth:
+        address: http://authentik-server:9000/outpost.goauthentik.io/auth/traefik
+        trustForwardHeader: true
+        authResponseHeaders:
+          - X-authentik-username
+          - X-authentik-groups
+          - X-authentik-entitlements
+          - X-authentik-email
+          - X-authentik-name
+          - X-authentik-uid
+          - X-authentik-jwt
+          - X-authentik-meta-jwks
+          - X-authentik-meta-outpost
+          - X-authentik-meta-provider
+          - X-authentik-meta-app
+          - X-authentik-meta-version
+    api-root-redirect:
+      redirectRegex:
+        permanent: false
+        regex: "^https://niajiriapi\\.probit\\.co\\.ke/?$"
+        replacement: "https://niajiriadmin.probit.co.ke/"
+
+    # SeaweedFS path-based routing — strip the UI-host prefixes before proxying
+    seaweed-s3-strip:
+      stripPrefix:
+        prefixes:
+          - "/s3"
+    seaweed-filer-strip:
+      stripPrefix:
+        prefixes:
+          - "/filer"
+
+  services:
+    # Swarm service VIPs — stable across restarts, IPVS load-balanced.
+    authentik-server:
+      loadBalancer:
+        servers:
+          - url: "http://authentik-server:9000"
+    kong:
+      loadBalancer:
+        servers:
+          - url: "http://kong:8000"
+    obituary-kong:
+      loadBalancer:
+        servers:
+          # Shared "probit" infrastructure stack Kong service.
+          - url: "http://kong:8000"
+    admin-web:
+      loadBalancer:
+        servers:
+          - url: "http://admin-web:80"
+    client-web:
+      loadBalancer:
+        servers:
+          - url: "http://client-web:80"
+    grafana:
+      loadBalancer:
+        servers:
+          - url: "http://grafana:3000"
+    prometheus:
+      loadBalancer:
+        servers:
+          - url: "http://prometheus:9090"
+    rabbitmq:
+      loadBalancer:
+        servers:
+          # Management UI listener (management plugin is enabled via
+          # infra/monitoring/rabbitmq-enabled-plugins).
+          - url: "http://rabbitmq:15672"
+    konga:
+      loadBalancer:
+        servers:
+          - url: "http://konga:1337"
+    portainer:
+      loadBalancer:
+        servers:
+          - url: "http://portainer:9000"
+    seaweedfs-admin:
+      loadBalancer:
+        servers:
+          - url: "http://seaweedfs:9333"
+    seaweedfs-s3:
+      loadBalancer:
+        servers:
+          - url: "http://seaweedfs:8333"
+    seaweedfs-filer:
+      loadBalancer:
+        servers:
+          - url: "http://seaweedfs:8888"
+    filestash:
+      loadBalancer:
+        servers:
+          - url: "http://filestash:8334"
+    seaweedfs-admin-ui:
+      loadBalancer:
+        servers:
+          - url: "http://seaweedfs-admin:23646"
+    registry-ui:
+      loadBalancer:
+        servers:
+          - url: "http://registry-ui:80"
+    docker-registry:
+      loadBalancer:
+        servers:
+          - url: "http://docker-registry:5000"
+    sentry-ingest:
+      loadBalancer:
+        servers:
+          - url: "https://o4511795687391232.ingest.de.sentry.io"

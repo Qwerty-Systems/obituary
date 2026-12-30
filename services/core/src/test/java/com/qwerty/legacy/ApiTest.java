@@ -15,6 +15,7 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
         "app.secret=test-secret-test-secret-test-secret-000",
         "app.payments.provider=mock",
         "app.storage.dir=target/test-media",
+        "app.media.transcoding.enabled=false",
         "app.admin-emails=admin@example.com"
 })
 @AutoConfigureMockMvc

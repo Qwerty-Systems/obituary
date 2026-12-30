@@ -6,6 +6,7 @@ import java.io.UncheckedIOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -41,6 +42,15 @@ public class StorageConfig {
                 try {
                     Files.createDirectories(path(key).getParent());
                     Files.write(path(key), data);
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+
+            public void put(String key, Path file, String contentType) {
+                try {
+                    Files.createDirectories(path(key).getParent());
+                    Files.copy(file, path(key), StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException e) {
                     throw new UncheckedIOException(e);
                 }
@@ -94,6 +104,11 @@ public class StorageConfig {
             public void put(String key, byte[] data, String contentType) {
                 ensureBucket();
                 s3.putObject(b -> b.bucket(bucket).key(key).contentType(contentType), RequestBody.fromBytes(data));
+            }
+
+            public void put(String key, Path file, String contentType) {
+                ensureBucket();
+                s3.putObject(b -> b.bucket(bucket).key(key).contentType(contentType), RequestBody.fromFile(file));
             }
 
             public Resource load(String key) {

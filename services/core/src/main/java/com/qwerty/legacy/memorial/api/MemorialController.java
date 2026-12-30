@@ -5,6 +5,7 @@ import com.qwerty.legacy.memorial.application.MemorialService;
 import com.qwerty.legacy.memorial.domain.DraftDetails;
 import com.qwerty.legacy.memorial.domain.Memorial;
 import com.qwerty.legacy.memorial.domain.Template;
+import com.qwerty.legacy.notify.Notifier;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -15,22 +16,27 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api")
 public class MemorialController {
     private final MemorialService service;
+    private final Notifier notifier;
+    private final JdbcClient db;
 
-    MemorialController(MemorialService service) {
+    MemorialController(MemorialService service, Notifier notifier, JdbcClient db) {
         this.service = service;
+        this.notifier = notifier;
+        this.db = db;
     }
 
     record Draft(@NotNull UUID templateId, @NotBlank @Size(max = 160) String fullName,
             @PastOrPresent LocalDate bornOn, @PastOrPresent LocalDate diedOn,
             @Pattern(regexp = "^#[0-9a-fA-F]{6}$") String accent,
             @Pattern(regexp = "serif|sans") String font,
-            @Pattern(regexp = "classic|gallery|minimal") String layout) {
+            @Pattern(regexp = "classic|gallery|minimal|editorial|botanical|modern|heritage|celestial") String layout) {
         DraftDetails toDetails() {
             return new DraftDetails(templateId, fullName, bornOn, diedOn, accent, font, layout);
         }
@@ -56,7 +62,12 @@ public class MemorialController {
 
     @PostMapping("/memorials")
     Memorial create(User user, @Valid @RequestBody Draft d) {
-        return service.create(user, d.toDetails());
+        Memorial created = service.create(user, d.toDetails());
+        notifier.send(user.id(), user.email(), "DLP-NOT007", "draft-created:" + created.id(),
+                java.util.Map.of("name", created.fullName()));
+        notifier.sendToRole("SYSTEM_ADMIN", "DLP-NOT058", "memorial-created:" + created.id(),
+                java.util.Map.of("name", created.fullName()));
+        return created;
     }
 
     @GetMapping("/memorials/{id}")
@@ -66,7 +77,24 @@ public class MemorialController {
 
     @PutMapping("/memorials/{id}")
     Memorial update(User user, @PathVariable UUID id, @Valid @RequestBody Draft d) {
-        return service.update(user, id, d.toDetails());
+        Memorial before = service.detail(user, id).memorial();
+        Memorial updated = service.update(user, id, d.toDetails());
+        notifier.send(user.id(), user.email(), "DLP-NOT010",
+                "memorial-updated:" + id + ":" + updated.updatedAt(),
+                java.util.Map.of("name", updated.fullName()));
+        if (!before.templateId().equals(updated.templateId())) {
+            String templateName = db.sql("select name from templates where id=?")
+                    .param(updated.templateId()).query(String.class).single();
+            notifier.send(user.id(), user.email(), "DLP-NOT009",
+                    "template-selected:" + id + ":" + updated.templateId() + ":" + updated.updatedAt(),
+                    java.util.Map.of("template", templateName, "name", updated.fullName()));
+        }
+        if ("PUBLISHED".equals(updated.state())) {
+            notifier.send(user.id(), user.email(), "DLP-NOT023",
+                    "published-memorial-updated:" + id + ":" + updated.updatedAt(),
+                    java.util.Map.of("name", updated.fullName()));
+        }
+        return updated;
     }
 
     @PutMapping("/memorials/{id}/sections/{kind}")
@@ -81,7 +109,10 @@ public class MemorialController {
 
     @PostMapping("/memorials/{id}/ready")
     Memorial ready(User user, @PathVariable UUID id) {
-        return service.ready(user, id);
+        Memorial ready = service.ready(user, id);
+        notifier.send(user.id(), user.email(), "DLP-NOT008", "memorial-ready:" + id,
+                java.util.Map.of("name", ready.fullName()));
+        return ready;
     }
 
     @DeleteMapping("/memorials/{id}")

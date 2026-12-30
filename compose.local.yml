@@ -1,4 +1,4 @@
-name: obituary-local
+name: digital-legacy-local
 
 services:
   kong:
@@ -31,10 +31,16 @@ services:
       ADMIN_EMAILS: ${ADMIN_EMAILS:-admin@example.com}
       AUTH0_DOMAIN: ${AUTH0_DOMAIN:-example.auth0.com}
       AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID:-local}
+      AUTH0_DB_CONNECTION: ${AUTH0_DB_CONNECTION:-Username-Password-Authentication}
+      AUTH0_MGMT_CLIENT_ID: ${AUTH0_MGMT_CLIENT_ID:-}
+      AUTH0_MGMT_CLIENT_SECRET: ${AUTH0_MGMT_CLIENT_SECRET:-}
       AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-https://api.legacy.local}
       AUTH0_ISSUER: ${AUTH0_ISSUER:-https://${AUTH0_DOMAIN:-example.auth0.com}/}
       AUTH0_JWKS: ${AUTH0_JWKS:-https://${AUTH0_DOMAIN:-example.auth0.com}/.well-known/jwks.json}
       STORAGE_TYPE: s3
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_CALLBACK_URL: ${PAYSTACK_CALLBACK_URL:-}
+      PAYSTACK_WEBHOOK_URL: ${PAYSTACK_WEBHOOK_URL:-}
       APP_CLAMAV_HOST: clamav
       S3_ENDPOINT: http://seaweedfs:8333
       S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:-niajiri}
@@ -136,7 +142,16 @@ services:
     restart: unless-stopped
 
 volumes:
+  # Reuse the pre-rename local data volumes under the Digital Legacy project.
   pgdata-local:
+    external: true
+    name: obituary-local_pgdata-local
   clamdb-local:
+    external: true
+    name: obituary-local_clamdb-local
   media-local:
+    external: true
+    name: obituary-local_media-local
   seaweedfs-admin-local:
+    external: true
+    name: obituary-local_seaweedfs-admin-local

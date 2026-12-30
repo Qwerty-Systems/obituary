@@ -8,8 +8,14 @@ export type Memorial = {
 export type Detail = { memorial: Memorial; owner: boolean; sections: Record<string, string>; collaborators: string[] }
 export type Template = { id: string; name: string; category: string; layout: string; accent: string; font: string; tier: number }
 export type Package = {
-  id: string; code: string; name: string; priceKes: number; templateTier: number; maxPhotos: number; maxVideos: number
-  storageMb: number; accessDays: number; archiveDays: number; kind: string
+  id: string; code: string; name: string; description: string; priceKes: number; templateTier: number; maxPhotos: number; maxVideos: number
+  storageMb: number; accessDays: number; archiveDays: number; kind: string; active: boolean
 }
-export type Payment = { id: string; memorialId: string; amountKes: number; status: string; receipt: string | null; createdAt: string }
-export type Media = { id: string; kind: string; caption: string; description: string; album: string; position: number; cover: boolean }
+export type Payment = {
+  id: string; memorialId: string; amountKes: number; listPriceKes: number; creditKes: number
+  status: string; receipt: string | null; createdAt: string
+}
+export type Media = {
+  id: string; kind: string; caption: string; description: string; album: string; position: number; cover: boolean
+  transcodeStatus: string
+}

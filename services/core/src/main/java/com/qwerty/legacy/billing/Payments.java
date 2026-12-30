@@ -33,7 +33,9 @@ public class Payments {
 
     record Open(UUID id, String providerRef, int amountKes) {}
 
-    record Settled(UUID memorialId, UUID userId, UUID packageId, int amountKes, String email) {}
+    record Settled(UUID memorialId, UUID userId, UUID packageId, UUID previousPackageId, int amountKes,
+            int creditKes, String email, String memorialName, String packageName, String packageKind,
+            String previousPackageName, java.time.OffsetDateTime previousExpiresAt) {}
 
     /** Ask the provider, then record the outcome. Safe to call repeatedly. */
     void verify(UUID paymentId, String mpesaReceipt) {
@@ -60,25 +62,74 @@ public class Payments {
                 return;
             }
             Settled p = db.sql("""
-                    select p.memorial_id, p.user_id, p.package_id, p.amount_kes, u.email
-                    from payments p join users u on u.id=p.user_id where p.id=?""")
+                    select p.memorial_id, p.user_id, p.package_id,
+                      case when pkg.kind='ARCHIVE' then m.archive_package_id else m.package_id end as previous_package_id,
+                      p.amount_kes, p.credit_kes, u.email, m.full_name as memorial_name, pkg.name as package_name,
+                      pkg.kind as package_kind, previous.name as previous_package_name,
+                      case when pkg.kind='ARCHIVE' then m.archive_ends_at else m.access_ends_at end as previous_expires_at
+                    from payments p join users u on u.id=p.user_id
+                    join memorials m on m.id=p.memorial_id join packages pkg on pkg.id=p.package_id
+                    left join packages previous on previous.id =
+                      case when pkg.kind='ARCHIVE' then m.archive_package_id else m.package_id end
+                    where p.id=?""")
                     .param(paymentId).query(Settled.class).single();
             if (success) {
                 grant(p.memorialId(), p.packageId());
             }
             audit.log(p.userId(), success ? "PAYMENT_SUCCEEDED" : "PAYMENT_FAILED", "PAYMENT", paymentId, null);
             notifier.send(p.userId(), p.email(), success ? "DLP-NOT049" : "DLP-NOT050", "payment:" + paymentId,
-                    success ? "Payment received" : "Payment unsuccessful",
-                    success ? "We received KES " + p.amountKes() + ". Receipt: " + receipt
-                            : "Your payment of KES " + p.amountKes() + " was not completed. You can try again.");
+                    java.util.Map.of("amount", Integer.toString(p.amountKes()),
+                            "receipt", receipt == null ? "" : receipt));
+            if (success) {
+                notifySuccessfulPurchase(paymentId, receipt, p);
+            } else if ("ARCHIVE".equals(p.packageKind())) {
+                notifier.send(p.userId(), p.email(), "DLP-NOT041", "archive-failed:" + paymentId,
+                        java.util.Map.of("name", p.memorialName(), "reason", "The archive payment did not complete."));
+            }
         });
+    }
+
+    private void notifySuccessfulPurchase(UUID paymentId, String receipt, Settled purchase) {
+        var values = java.util.Map.of("name", purchase.memorialName(), "package", purchase.packageName());
+        notifier.send(purchase.userId(), purchase.email(), "DLP-NOT052", "package-activated:" + paymentId, values);
+        notifier.send(purchase.userId(), purchase.email(), "DLP-NOT055", "receipt:" + paymentId,
+                java.util.Map.of("amount", Integer.toString(purchase.amountKes()), "reference",
+                        receipt == null ? "" : receipt));
+        if ("ARCHIVE".equals(purchase.packageKind())) {
+            String endDate = db.sql("select archive_ends_at::text from memorials where id=?")
+                    .param(purchase.memorialId()).query(String.class).single();
+            notifier.send(purchase.userId(), purchase.email(), "DLP-NOT040", "archive-complete:" + paymentId,
+                    java.util.Map.of("name", purchase.memorialName()));
+            if (purchase.previousExpiresAt() != null
+                    && purchase.previousExpiresAt().isAfter(java.time.OffsetDateTime.now())) {
+                notifier.send(purchase.userId(), purchase.email(), "DLP-NOT043", "archive-extended:" + paymentId,
+                        java.util.Map.of("name", purchase.memorialName(), "date", endDate));
+            }
+            return;
+        }
+        if (purchase.creditKes() > 0 && purchase.previousPackageName() != null) {
+            notifier.send(purchase.userId(), purchase.email(), "DLP-NOT053", "package-upgrade:" + paymentId,
+                    java.util.Map.of("previousPackage", purchase.previousPackageName(),
+                            "package", purchase.packageName()));
+        } else if (purchase.previousPackageId() != null
+                && purchase.previousPackageId().equals(purchase.packageId())) {
+            String endDate = db.sql("select access_ends_at::text from memorials where id=?")
+                    .param(purchase.memorialId()).query(String.class).single();
+            notifier.send(purchase.userId(), purchase.email(), "DLP-NOT054", "service-extended:" + paymentId,
+                    java.util.Map.of("date", endDate));
+        }
     }
 
     private void grant(UUID memorialId, UUID packageId) {
         int archive = db.sql("""
                 update memorials m set
-                  preservation='ARCHIVED', archive_reminded=false,
-                  archive_ends_at = greatest(now(), coalesce(m.archive_ends_at, now())) + make_interval(days => p.archive_days)
+                  preservation='ARCHIVED', archive_reminded=false, archive_package_id=p.id,
+                  archive_ends_at = greatest(now(), coalesce(m.archive_ends_at, now())) + make_interval(days => p.archive_days),
+                  retention_expires_at = case
+                    when (select value::int from settings where key='retention_days') = 0 then null
+                    else greatest(coalesce(m.access_ends_at,now()),
+                      greatest(now(),coalesce(m.archive_ends_at,now())) + make_interval(days => p.archive_days))
+                      + make_interval(days => (select value::int from settings where key='retention_days')) end
                 from packages p where p.id=? and m.id=? and p.kind='ARCHIVE'""")
                 .params(packageId, memorialId).update();
         if (archive == 1) {
@@ -86,7 +137,7 @@ public class Payments {
         }
         // A publication package. If already published, this also extends public access.
         db.sql("""
-                update memorials m set package_id=p.id, expiry_reminded=false, updated_at=now(),
+                update memorials m set package_id=p.id, expiry_reminded=false, retention_expires_at=null, updated_at=now(),
                   access_ends_at = case when m.published_at is null then null
                     else greatest(now(), m.access_ends_at) + make_interval(days => p.access_days) end,
                   state = case when m.state='EXPIRED' then 'PUBLISHED' else m.state end

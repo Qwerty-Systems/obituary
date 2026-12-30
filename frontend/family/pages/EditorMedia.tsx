@@ -16,6 +16,25 @@ export function MediaTab({ detail }: TabProps) {
   const action = useAction()
   const [progress, setProgress] = useState('')
   const [over, setOver] = useState(false)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [albumFilter, setAlbumFilter] = useState('All')
+  const [albumHistory] = useState<string[]>(() => {
+    try { return JSON.parse(localStorage.getItem(`media-albums-${detail.memorial.id}`) ?? '[]') } catch { return [] }
+  })
+  const albums = Array.from(new Set([...(data?.items.map((item) => item.album).filter(Boolean) ?? []), ...albumHistory]))
+  const visibleItems = data?.items.filter((item) => albumFilter === 'All' || (item.album || 'Unfiled') === albumFilter)
+  const transcodesActive = data?.items.some((item) =>
+    item.transcodeStatus === 'PENDING' || item.transcodeStatus === 'PROCESSING') ?? false
+  useEffect(() => {
+    if (!transcodesActive) return
+    const timer = window.setInterval(() => { void reload() }, 5000)
+    return () => window.clearInterval(timer)
+  }, [transcodesActive, reload])
+  useEffect(() => {
+    if (!data) return
+    const available = new Set(data.items.map((item) => item.id))
+    setSelectedIds((current) => new Set(Array.from(current).filter((id) => available.has(id))))
+  }, [data])
   const upload = (files: FileList) =>
     action.run(async () => {
       const failures: string[] = []
@@ -42,6 +61,13 @@ export function MediaTab({ detail }: TabProps) {
           <Meter label="Videos" used={data.usage.videos} max={data.limits.maxVideos} />
           <Meter label="Storage (MB)" used={Math.round(data.usage.bytes / 1048576)} max={data.limits.storageMb} />
         </div>}
+        <button type="button" className="ghost" disabled={action.busy || selectedIds.size === 0} onClick={() => action.run(async () => {
+          const query = encodeURIComponent(Array.from(selectedIds).join(','))
+          const blob = await call<Blob>(`/memorials/${detail.memorial.id}/export?mediaIds=${query}`)
+          const url = URL.createObjectURL(blob)
+          Object.assign(document.createElement('a'), { href: url, download: 'memorial-selection.zip' }).click()
+          setTimeout(() => URL.revokeObjectURL(url), 1000)
+        }, 'Selected content downloaded')}>Download selected ({selectedIds.size})</button>
         <label className={`dropzone ${over ? 'over' : ''}`}
           onDragOver={(e) => { e.preventDefault(); setOver(true) }} onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); if (!action.busy && e.dataTransfer.files.length) void upload(e.dataTransfer.files) }}>
@@ -53,7 +79,28 @@ export function MediaTab({ detail }: TabProps) {
         {action.notice}
       </div>
       {data?.items.length === 0 && <p className="muted">No photos yet. The first photo you add becomes the cover.</p>}
-      <div className="grid">{data?.items.map((item) => <Item key={item.id} base={base} item={item} reload={reload} />)}</div>
+      <div className="media-toolbar">
+        <div className="pills" aria-label="Filter by album">
+          {['All', ...albums].map((album) => (
+            <button type="button" key={album} className={`pill ${albumFilter === album ? 'active' : ''}`} onClick={() => setAlbumFilter(album)}>
+              {album || 'Unfiled'} {album !== 'All' && <span className="pill-count">{data?.items.filter((item) => (item.album || 'Unfiled') === album).length ?? 0}</span>}
+            </button>
+          ))}
+        </div>
+        <label className="compact-select">Album history
+          <select value={albumFilter} onChange={(e) => setAlbumFilter(e.target.value)}>
+            <option>All</option>
+            {albums.map((album) => <option key={album}>{album}</option>)}
+          </select>
+        </label>
+      </div>
+      {visibleItems?.length === 0 && data?.items.length !== 0 && <p className="muted">Nothing in this album yet.</p>}
+      <div className="media-grid">{visibleItems?.map((item) => <Item key={item.id} base={base} item={item} reload={reload} memorialId={detail.memorial.id}
+        selected={selectedIds.has(item.id)} onToggle={() => setSelectedIds((current) => {
+          const next = new Set(current)
+          if (next.has(item.id)) next.delete(item.id); else next.add(item.id)
+          return next
+        })} />)}</div>
     </>
   )
 }
@@ -62,7 +109,14 @@ function Meter({ label, used, max }: { label: string; used: number; max: number 
   return <label>{label}: {used} of {max}<meter min={0} max={max} value={used} high={max * 0.9} /></label>
 }
 
-function Item({ base, item, reload }: { base: string; item: Media; reload: () => Promise<void> }) {
+function Item({ base, item, reload, memorialId, selected, onToggle }: {
+  base: string
+  item: Media
+  reload: () => Promise<void>
+  memorialId: string
+  selected: boolean
+  onToggle: () => void
+}) {
   const call = useApi()
   const action = useAction()
   const [url, setUrl] = useState('')
@@ -79,14 +133,28 @@ function Item({ base, item, reload }: { base: string; item: Media; reload: () =>
       if (!gone) setUrl((created = URL.createObjectURL(blob)))
     })
     return () => { gone = true; if (created) URL.revokeObjectURL(created) }
-  }, [call, base, item.id])
+  }, [call, base, item.id, item.transcodeStatus])
 
   const save = (cover: boolean) =>
-    action.run(async () => { await call(`${base}/${item.id}`, 'PUT', { caption, album, position, cover, description }); await reload() }, 'Saved')
+    action.run(async () => {
+      await call(`${base}/${item.id}`, 'PUT', { caption, album, position, cover, description })
+      if (album.trim()) {
+        const key = `media-albums-${memorialId}`
+        const previous: string[] = (() => { try { return JSON.parse(localStorage.getItem(key) ?? '[]') } catch { return [] } })()
+        localStorage.setItem(key, JSON.stringify(Array.from(new Set([album.trim(), ...previous])).slice(0, 20)))
+      }
+      await reload()
+    }, 'Saved')
 
   return (
     <div className="card">
+      <label className="check"><input type="checkbox" checked={selected} onChange={onToggle} /> Include in download</label>
       {url && (item.kind === 'PHOTO' ? <img className="thumb" src={url} alt={caption} /> : <video className="thumb" src={url} controls />)}
+      {item.transcodeStatus === 'PENDING' || item.transcodeStatus === 'PROCESSING'
+        ? <p className="muted" role="status">Preparing an MP4 version in the background. The original remains available.</p>
+        : item.transcodeStatus === 'FAILED'
+          ? <p className="muted" role="status">Video optimization failed; the original remains available.</p>
+          : null}
       <label>Caption<input maxLength={300} value={caption} onChange={(e) => setCaption(e.target.value)} /></label>
       <label>Description<textarea maxLength={2000} rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
       <label>Album<input maxLength={80} value={album} onChange={(e) => setAlbum(e.target.value)} /></label>

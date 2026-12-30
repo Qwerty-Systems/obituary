@@ -64,15 +64,21 @@ public class PublicTributeController {
                 .params(m.id(), name, message, m.tributesModerated() ? "PENDING" : "APPROVED")
                 .query(UUID.class).single();
         String email = db.sql("select email from users where id=?").param(m.ownerId()).query(String.class).single();
-        notifier.send(m.ownerId(), email, "DLP-NOT032", "tribute:" + id, "New tribute",
-                "A new tribute was left on " + m.fullName() + "'s memorial.");
+        notifier.send(m.ownerId(), email, "DLP-NOT032", "tribute:" + id,
+                java.util.Map.of("name", name, "memorial", m.fullName()));
         return back;
     }
 
     @PostMapping("/{id}/report")
     String report(@PathVariable String slug, @PathVariable UUID id, HttpServletRequest request) {
         Memorial m = visible(slug, request);
-        db.sql("update tributes set reported=true where id=? and memorial_id=?").params(id, m.id()).update();
+        int changed = db.sql("update tributes set reported=true where id=? and memorial_id=?")
+                .params(id, m.id()).update();
+        if (changed == 0) {
+            throw ApiException.notFound("Tribute not found");
+        }
+        notifier.sendToRole("CONTENT_MODERATOR", "DLP-NOT059", "tribute-reported:" + id,
+                java.util.Map.of("name", m.fullName(), "reason", "A visitor reported this tribute for review."));
         return "redirect:/m/" + slug + "?sent=reported";
     }
 

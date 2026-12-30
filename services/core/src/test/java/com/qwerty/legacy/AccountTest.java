@@ -29,4 +29,15 @@ class AccountTest extends ApiTest {
                         .claim("https://legacy.qwerty/email_verified", false))))
                 .andExpect(status().isForbidden());
     }
+
+    @Test
+    void standardAuth0ClaimsCanCreateTheAccount() throws Exception {
+        String email = newEmail();
+        mvc.perform(get("/api/me").with(jwt().jwt(j -> j.subject("auth0|" + email)
+                        .claim("email", email)
+                        .claim("email_verified", true)
+                        .claim("name", "Standard Claims User"))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(email));
+    }
 }

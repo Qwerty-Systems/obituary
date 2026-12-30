@@ -34,6 +34,9 @@ app:
     secret-key: ${S3_SECRET_KEY:}
   payments:
     provider: ${PAYMENTS_PROVIDER:daraja}
+    paystack:
+      callback-url: ${PAYSTACK_CALLBACK_URL:}
+      webhook-url: ${PAYSTACK_WEBHOOK_URL:}
     custom:
       stk-url: ${MPESA_CUSTOM_STK_URL:https://integrations.probit.co.ke/v1/mpesastkout/stkpost.php}
       callback-url: ${MPESA_CUSTOM_CALLBACK_URL:}
@@ -46,3 +49,10 @@ app:
       consumer-secret: ${DARAJA_CONSUMER_SECRET:}
       shortcode: ${DARAJA_SHORTCODE:174379}
       passkey: ${DARAJA_PASSKEY:}
+auth0:
+  domain: ${AUTH0_DOMAIN:}
+  application-client-id: ${AUTH0_CLIENT_ID:}
+  database-connection: ${AUTH0_DB_CONNECTION:Username-Password-Authentication}
+  management:
+    client-id: ${AUTH0_MGMT_CLIENT_ID:}
+    client-secret: ${AUTH0_MGMT_CLIENT_SECRET:}

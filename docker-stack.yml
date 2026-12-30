@@ -1,0 +1,169 @@
+# Digital Legacy production application stack.
+#
+# Deploy: docker stack deploy --with-registry-auth -c docker-stack.yml digital-legacy
+#
+# Reuses the supporting services from the independent Probit shared-infrastructure
+# stack:
+# - probit_internal and probit_public overlay networks
+# - postgres (create/use the OBITUARY_DB_NAME database)
+# - seaweedfs
+# - traefik
+#
+# This stack intentionally does not deploy PostgreSQL, Kong, SeaweedFS or Traefik.
+
+x-stateless: &stateless
+  replicas: 1
+  restart_policy:
+    condition: on-failure
+    delay: 10s
+  update_config:
+    parallelism: 1
+    order: stop-first
+    failure_action: continue
+  rollback_config:
+    parallelism: 1
+    order: stop-first
+
+x-pinned: &pinned
+  replicas: 1
+  restart_policy:
+    condition: on-failure
+    delay: 10s
+  placement:
+    constraints:
+      - node.role == manager
+  update_config:
+    parallelism: 1
+    order: stop-first
+
+services:
+  web:
+    image: ${OBITUARY_WEB_IMAGE:-obituary-web:latest}
+    networks:
+      probit_internal:
+        aliases:
+          - obituary_web
+      probit_public: {}
+    deploy:
+      <<: *stateless
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 32M
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  api:
+    image: ${OBITUARY_API_IMAGE:-obituary-api:latest}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${OBITUARY_DB_NAME:-legacy}
+      DB_USER: ${OBITUARY_DB_USER:?set OBITUARY_DB_USER}
+      DB_PASSWORD: ${OBITUARY_DB_PASSWORD:?set OBITUARY_DB_PASSWORD}
+      APP_SECRET: ${APP_SECRET:?set APP_SECRET}
+      PUBLIC_URL: ${PUBLIC_URL:-https://obituary.probit.co.ke}
+      ADMIN_EMAILS: ${ADMIN_EMAILS:-}
+      AUTH0_DOMAIN: ${AUTH0_DOMAIN:?set AUTH0_DOMAIN}
+      AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID:-}
+      AUTH0_DB_CONNECTION: ${AUTH0_DB_CONNECTION:-Username-Password-Authentication}
+      AUTH0_MGMT_CLIENT_ID: ${AUTH0_MGMT_CLIENT_ID:-}
+      AUTH0_MGMT_CLIENT_SECRET: ${AUTH0_MGMT_CLIENT_SECRET:-}
+      AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-https://api.legacy.local}
+      AUTH0_ISSUER: ${AUTH0_ISSUER:-https://${AUTH0_DOMAIN}/}
+      AUTH0_JWKS: ${AUTH0_JWKS:-https://${AUTH0_DOMAIN}/.well-known/jwks.json}
+      STORAGE_TYPE: s3
+      APP_CLAMAV_HOST: clamav
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:?set SEAWEEDFS_ACCESS_KEY}
+      S3_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY:?set SEAWEEDFS_SECRET_KEY}
+      S3_BUCKET: ${SEAWEEDFS_BUCKET:-obituary}
+      PAYMENTS_PROVIDER: ${PAYMENTS_PROVIDER:-custom}
+      MPESA_CUSTOM_STK_URL: ${MPESA_CUSTOM_STK_URL:-https://integrations.probit.co.ke/v1/mpesastkout/stkpost.php}
+      MPESA_CUSTOM_CALLBACK_URL: ${MPESA_CUSTOM_CALLBACK_URL:-}
+      MPESA_BUSINESS_SHORT_CODE: ${MPESA_BUSINESS_SHORT_CODE:-174379}
+      MPESA_REQUESTER_REF_PREFIX: ${MPESA_REQUESTER_REF_PREFIX:-STK-}
+      MPESA_CUSTOM_PROVIDER_TEST_MODE: ${MPESA_CUSTOM_PROVIDER_TEST_MODE:-false}
+      MPESA_CUSTOM_PROVIDER_STATUS: ${MPESA_CUSTOM_PROVIDER_STATUS:-PRODUCTION}
+      PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_CALLBACK_URL: ${PAYSTACK_CALLBACK_URL:-}
+      PAYSTACK_WEBHOOK_URL: ${PAYSTACK_WEBHOOK_URL:-}
+      DARAJA_BASE_URL: ${DARAJA_BASE_URL:-https://sandbox.safaricom.co.ke}
+      DARAJA_CONSUMER_KEY: ${DARAJA_CONSUMER_KEY:-}
+      DARAJA_CONSUMER_SECRET: ${DARAJA_CONSUMER_SECRET:-}
+      DARAJA_SHORTCODE: ${DARAJA_SHORTCODE:-174379}
+      DARAJA_PASSKEY: ${DARAJA_PASSKEY:-}
+    networks:
+      probit_internal:
+        aliases:
+          - obituary_api
+    deploy:
+      <<: *stateless
+      resources:
+        limits:
+          memory: 1G
+        reservations:
+          memory: 256M
+
+  notification:
+    image: ${OBITUARY_NOTIFICATION_IMAGE:-obituary-notification:latest}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${OBITUARY_DB_NAME:-legacy}
+      DB_USER: ${OBITUARY_DB_USER:?set OBITUARY_DB_USER}
+      DB_PASSWORD: ${OBITUARY_DB_PASSWORD:?set OBITUARY_DB_PASSWORD}
+      SMS_PROVIDER_URL: ${SMS_PROVIDER_URL:-https://api.onfonmedia.co.ke/v1/sms}
+      SMS_PROVIDER_CLIENT_ID: ${SMS_PROVIDER_CLIENT_ID:-}
+      SMS_PROVIDER_API_KEY: ${SMS_PROVIDER_API_KEY:-}
+      SMS_PROVIDER_ACCESS_KEY: ${SMS_PROVIDER_ACCESS_KEY:-}
+      SMS_PROVIDER_SENDER_ID: ${SMS_PROVIDER_SENDER_ID:-}
+      NOTIFY_EMAIL: ${NOTIFY_EMAIL:-log}
+      MAIL_FROM: ${MAIL_FROM:-no-reply@example.com}
+      SMTP_HOST: ${SMTP_HOST:-localhost}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: ${SMTP_AUTH:-true}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: ${SMTP_STARTTLS:-true}
+    networks:
+      probit_internal:
+        aliases:
+          - obituary_notification
+    deploy:
+      <<: *stateless
+      resources:
+        limits:
+          memory: 512M
+        reservations:
+          memory: 128M
+
+  clamav:
+    image: clamav/clamav:1.4
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        sed -i -E '/^(StreamMaxLength|MaxFileSize|MaxScanSize) /d' /etc/clamav/clamd.conf
+        printf 'StreamMaxLength 210M\nMaxFileSize 210M\nMaxScanSize 210M\n' >> /etc/clamav/clamd.conf
+        exec /init
+    networks:
+      probit_internal:
+        aliases:
+          - obituary_clamav
+          - clamav
+    deploy:
+      <<: *pinned
+      resources:
+        limits:
+          memory: 2G
+        reservations:
+          memory: 512M
+
+networks:
+  probit_internal:
+    external: true
+    name: ${PROBIT_INTERNAL_NETWORK:-probit_internal}
+  probit_public:
+    external: true
+    name: ${PROBIT_PUBLIC_NETWORK:-probit_public}

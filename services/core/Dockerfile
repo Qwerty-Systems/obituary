@@ -6,7 +6,12 @@ COPY src src
 RUN mvn -B -ntp -q package -DskipTests
 
 FROM eclipse-temurin:21-jre
-RUN useradd -r -u 10001 app && mkdir /data && chown app /data
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -r -u 10001 app \
+    && mkdir /data \
+    && chown app /data
 COPY --from=build /src/target/legacy.jar /app.jar
 USER app
 ENV STORAGE_DIR=/data

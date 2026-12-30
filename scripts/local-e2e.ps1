@@ -38,7 +38,7 @@ foreach ($check in $checks) {
 }
 
 if (-not $SkipBackendTests) {
-    docker run --rm -v "${root}:/src" -w /src/services/core --network obituary-local_default `
+    docker run --rm -v "${root}:/src" -w /src/services/core --network digital-legacy-local_default `
         maven:3.9-eclipse-temurin-21 mvn -B -ntp `
         "-DDB_URL=jdbc:postgresql://postgres:5432/legacy" `
         "-DDB_USER=legacy" "-DDB_PASSWORD=legacy" verify

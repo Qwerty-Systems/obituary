@@ -1,3 +1,5 @@
+# Local/development Compose. Production Swarm deployment uses docker-stack.yml
+# and reuses the Niajiri/Probit shared PostgreSQL, SeaweedFS, Traefik and networks.
 services:
   kong:
     image: kong:3.9
@@ -29,11 +31,16 @@ services:
       ADMIN_EMAILS: ${ADMIN_EMAILS:-}
       AUTH0_DOMAIN: ${AUTH0_DOMAIN:?set AUTH0_DOMAIN}
       AUTH0_CLIENT_ID: ${AUTH0_CLIENT_ID:-}
+      AUTH0_DB_CONNECTION: ${AUTH0_DB_CONNECTION:-Username-Password-Authentication}
+      AUTH0_MGMT_CLIENT_ID: ${AUTH0_MGMT_CLIENT_ID:-}
+      AUTH0_MGMT_CLIENT_SECRET: ${AUTH0_MGMT_CLIENT_SECRET:-}
       AUTH0_AUDIENCE: ${AUTH0_AUDIENCE:-https://api.legacy.local}
       AUTH0_ISSUER: https://${AUTH0_DOMAIN}/
       AUTH0_JWKS: https://${AUTH0_DOMAIN}/.well-known/jwks.json
       STORAGE_TYPE: s3
       PAYSTACK_SECRET_KEY: ${PAYSTACK_SECRET_KEY:-}
+      PAYSTACK_CALLBACK_URL: ${PAYSTACK_CALLBACK_URL:-}
+      PAYSTACK_WEBHOOK_URL: ${PAYSTACK_WEBHOOK_URL:-}
       APP_CLAMAV_HOST: clamav
       S3_ENDPOINT: http://seaweedfs:8333
       S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:?set SEAWEEDFS_ACCESS_KEY}

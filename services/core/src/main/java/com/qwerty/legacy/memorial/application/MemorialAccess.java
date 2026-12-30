@@ -28,6 +28,9 @@ public class MemorialAccess {
     /** Owner or invited contributor. */
     public Memorial editable(User user, UUID id) {
         Memorial m = find(id);
+        if ("PURGED".equals(m.state())) {
+            throw ApiException.notFound("Memorial content has been removed");
+        }
         if (m.ownerId().equals(user.id())) {
             return m;
         }

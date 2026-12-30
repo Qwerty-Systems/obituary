@@ -1,6 +1,7 @@
 package com.qwerty.legacy.account;
 
 import com.qwerty.legacy.audit.Audit;
+import com.qwerty.legacy.notify.Notifier;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -22,10 +23,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountController {
     private final JdbcClient db;
     private final Audit audit;
+    private final Notifier notifier;
 
-    public AccountController(JdbcClient db, Audit audit) {
+    public AccountController(JdbcClient db, Audit audit, Notifier notifier) {
         this.db = db;
         this.audit = audit;
+        this.notifier = notifier;
     }
 
     record Profile(@NotBlank @Size(max = 120) String fullName,
@@ -42,6 +45,8 @@ public class AccountController {
     void update(User user, @Valid @RequestBody Profile p) {
         db.sql("update users set full_name=?, mobile=? where id=?").params(p.fullName(), p.mobile(), user.id()).update();
         audit.log(user.id(), "PROFILE_UPDATE", "USER", user.id(), null);
+        notifier.send(user.id(), user.email(), "DLP-NOT005",
+                "profile-updated:" + user.id() + ":" + UUID.randomUUID(), java.util.Map.of());
     }
 
     @PostMapping("/accept-terms")

@@ -1,12 +1,13 @@
 # Daily backups into ./backups. Use: docker compose -f compose.yml -f compose.backup.yml up -d
 services:
   backup-db:
+    profiles: ["backups"]
     image: postgres:16-alpine
     environment:
-      PGHOST: postgres
-      PGUSER: legacy
-      PGDATABASE: legacy
-      PGPASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+      PGHOST: ${BACKUP_PGHOST:-postgres}
+      PGUSER: ${BACKUP_PGUSER:-legacy}
+      PGDATABASE: ${BACKUP_PGDATABASE:-legacy}
+      PGPASSWORD: ${BACKUP_DB_PASSWORD:-${DB_PASSWORD:-legacy}}
     volumes: ["./backups/db:/backups"]
     entrypoint: ["/bin/sh", "-c"]
     command:
@@ -27,14 +28,15 @@ services:
     restart: unless-stopped
 
   backup-media:
+    profiles: ["backups"]
     image: rclone/rclone:1.70
     environment:
       RCLONE_CONFIG_MEDIA_TYPE: s3
       RCLONE_CONFIG_MEDIA_PROVIDER: Other
-      RCLONE_CONFIG_MEDIA_ENDPOINT: http://seaweedfs:8333
-      RCLONE_CONFIG_MEDIA_ACCESS_KEY_ID: ${SEAWEEDFS_ACCESS_KEY:?set SEAWEEDFS_ACCESS_KEY}
-      RCLONE_CONFIG_MEDIA_SECRET_ACCESS_KEY: ${SEAWEEDFS_SECRET_KEY:?set SEAWEEDFS_SECRET_KEY}
-      BUCKET: ${SEAWEEDFS_BUCKET:-niajiri}
+      RCLONE_CONFIG_MEDIA_ENDPOINT: ${BACKUP_MEDIA_ENDPOINT:-http://seaweedfs:8333}
+      RCLONE_CONFIG_MEDIA_ACCESS_KEY_ID: ${BACKUP_MEDIA_ACCESS_KEY:-${SEAWEEDFS_ACCESS_KEY:-niajiri}}
+      RCLONE_CONFIG_MEDIA_SECRET_ACCESS_KEY: ${BACKUP_MEDIA_SECRET_KEY:-${SEAWEEDFS_SECRET_KEY:-niajiri_dev}}
+      BUCKET: ${BACKUP_MEDIA_BUCKET:-${SEAWEEDFS_BUCKET:-niajiri}}
     volumes: ["./backups/media:/backups"]
     entrypoint: ["/bin/sh", "-c"]
     command:
